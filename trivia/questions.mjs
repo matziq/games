@@ -1,4 +1,5 @@
 import { easy, hard } from "./levels.mjs";
+import { moreHard } from "./more-hard.mjs";
 // The first option is the answer; each match shuffles the displayed choices.
 export const questions = [
 ["Music","How many strings does a standard guitar have?","Six","Four","Five","Eight"],
@@ -95,6 +96,6 @@ export const questions = [
 export const difficultyRanges = {
   medium: [0, questions.length],
   easy: [questions.length, questions.length + easy.length],
-  hard: [questions.length + easy.length, questions.length + easy.length + hard.length]
+  hard: [questions.length + easy.length, questions.length + easy.length + hard.length + moreHard.length]
 };
-questions.push(...easy, ...hard);
+questions.push(...easy, ...hard, ...moreHard);
