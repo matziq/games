@@ -1,7 +1,37 @@
 export const W=480,H=600,STEP=1/120;
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 const overlap=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
-function bricks(level){return Array.from({length:50},(_,i)=>({x:25+(i%10)*43,y:65+Math.floor(i/10)*23,w:39,h:17,color:(Math.floor(i/10)+level)%5}));}
+const FORMATIONS=[
+  ["..##..##..",".########.",".########.","..######..","....##...."],
+  ["....##....","...####...","..######..","...####...","....##...."],
+  [".##....##.",".###..###.","..######..",".###..###.",".##....##."],
+  ["....##....","...####...","...####...","..######..","...#..#..."],
+  [".#......#.",".##....##.",".########.",".##.##.##.","..######.."],
+  ["....##....",".########.","..######..",".###..###.",".##....##."],
+  ["....##....","...####...","..######..",".########.","....##...."],
+  ["....##....","...####...","..######..","....##....","....##...."],
+  [".##....##.","..##..##..","...####...","..##..##..",".##....##."],
+  [".########.","..######..","...####...","..######..",".########."],
+  [".#..##..#.",".##.##.##.",".########.","..######..",".########."],
+  ["...####...","..######..",".########.","..#....#..",".##....##."]
+];
+function bricks(level){
+  let rows=FORMATIONS[level-1];
+  if(!rows){
+    // Mirrored bits encode the level, so generated formations do not repeat for over a million levels.
+    const anchors=new Set([0,6,12,18,22]);
+    const code=(Math.imul(level-FORMATIONS.length-1,638057)+50749)&0xfffff;
+    let bit=0;
+    const half=Array.from({length:25},(_,i)=>anchors.has(i)||Boolean(code&(1<<bit++)));
+    rows=Array.from({length:5},(_,y)=>{
+      const left=half.slice(y*5,y*5+5).map(occupied=>occupied?"#":".").join("");
+      return left+[...left].reverse().join("");
+    });
+  }
+  const result=[];
+  for(let y=0;y<5;y++)for(let x=0;x<10;x++)if(rows[y][x]==="#")result.push({x:25+x*43,y:65+y*23,w:39,h:17,color:(y+level)%5});
+  return result;
+}
 function aliens(){return Array.from({length:40},(_,i)=>({x:52+(i%8)*47,y:55+Math.floor(i/8)*35,w:30,h:22,color:Math.floor(i/8)%5}));}
 export function newGame(kind){
   if(kind==="breakout")return {version:1,kind,phase:"ready",score:0,lives:3,level:1,paddle:240,ball:{x:240,y:517,vx:150,vy:-240},bricks:bricks(1),powerups:[],laserTime:0,laserDelay:0,lasers:[]};
@@ -10,7 +40,7 @@ export function newGame(kind){
 }
 export function validGame(s,kind){
   if(!s||s.version!==1||s.kind!==kind||!["ready","running","paused","lost"].includes(s.phase)||
-    !Number.isSafeInteger(s.score)||s.score<0||!Number.isInteger(s.lives)||s.lives<0||s.lives>3||!Number.isInteger(s.level)||s.level<1||s.level>10000)return false;
+    !Number.isSafeInteger(s.score)||s.score<0||!Number.isInteger(s.lives)||s.lives<0||s.lives>3||!Number.isSafeInteger(s.level)||s.level<1)return false;
   const num=n=>Number.isFinite(n)&&Math.abs(n)<10000;
   const rect=o=>o&&[o.x,o.y,o.w,o.h,o.color].every(num)&&o.w>0&&o.h>0;
   if(kind==="breakout")return num(s.paddle)&&s.ball&&[s.ball.x,s.ball.y,s.ball.vx,s.ball.vy].every(num)&&Array.isArray(s.bricks)&&s.bricks.length<=50&&s.bricks.every(rect)&&
