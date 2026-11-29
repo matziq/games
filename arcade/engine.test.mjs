@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {W,newGame,restoreGame,advance,move,aim,fire,validGame} from "./engine.mjs";
+import {W,newGame,restoreGame,advance,move,aim,fire,validGame,alienPosition} from "./engine.mjs";
 test("brick hit produces debris event, score and next level",()=>{
   const s=newGame("breakout");s.phase="running";const brick=s.bricks[0];
   s.bricks=[brick];s.ball={x:brick.x+10,y:brick.y+brick.h+8,vx:0,vy:-240};
@@ -54,7 +54,49 @@ test("UFO crosses the sky, pays bonus, and last alien cruises faster",()=>{
 test("old arcade saves migrate without losing progress",()=>{
   const b=newGame("breakout");b.score=300;b.level=5;b.bricks=[{x:25,y:65,w:39,h:17,color:0},{x:412,y:157,w:39,h:17,color:4}];delete b.powerups;delete b.laserTime;delete b.laserDelay;delete b.lasers;
   const restored=restoreGame(b,"breakout");assert.equal(restored.score,300);assert.deepEqual(restored.bricks,b.bricks);assert.equal(restored.level,5);assert.deepEqual(restored.powerups,[]);assert.equal(restored.laserTime,0);
-  const i=newGame("invaders");i.score=200;delete i.ufo;delete i.ufoDelay;const r=restoreGame(i,"invaders");assert.equal(r.score,200);assert.equal(r.ufo,null);assert.equal(r.ufoDelay,12);
+  const i=newGame("invaders");i.score=200;delete i.ufo;delete i.ufoDelay;delete i.shields;delete i.diveDelay;const r=restoreGame(i,"invaders");assert.equal(r.score,200);assert.equal(r.ufo,null);assert.equal(r.ufoDelay,12);assert.equal(r.shields.length,66);assert.equal(r.diveDelay,5);
+});
+test("both sides chip shields at impact, then shots pass through the gap",()=>{
+  const s=newGame("invaders");s.phase="running";s.enemyDelay=1000;s.shields=[{x:200,y:440,hp:2}];
+  s.bullets=[{x:202,y:430,w:4,h:11,vy:130}];
+  assert.ok(advance(s).some(e=>e.type==="shield"));assert.equal(s.shields[0].hp,1);assert.equal(s.bullets.length,0);
+  s.bullets=[{x:202,y:449,w:4,h:12,vy:-410}];
+  assert.ok(advance(s).some(e=>e.type==="shield"));assert.equal(s.shields.length,0);assert.equal(s.bullets.length,0);
+  s.bullets=[{x:202,y:430,w:4,h:11,vy:130}];assert.ok(!advance(s).some(e=>e.type==="shield"));assert.equal(s.bullets.length,1);
+});
+test("repeated shots open a complete channel through an intact shield",()=>{
+  const s=newGame("invaders");s.phase="running";s.enemyDelay=1000;s.ufoDelay=1000;
+  for(let shot=0;shot<8;shot++){
+    s.bullets=[{x:225,y:480,w:4,h:12,vy:-410}];
+    let impact=false;for(let i=0;i<30&&s.bullets.length;i++)impact=advance(s).some(e=>e.type==="shield")||impact;
+    assert.ok(impact);
+  }
+  assert.ok(!s.shields.some(c=>c.x===220));
+  s.bullets=[{x:225,y:480,w:4,h:12,vy:-410}];
+  for(let i=0;i<16;i++)assert.ok(!advance(s).some(e=>e.type==="shield"));
+  assert.ok(s.bullets[0].y<440);
+});
+test("divers start only at wave three, fire near the ship, and rejoin their moving slot",()=>{
+  const s=newGame("invaders");s.phase="running";s.level=2;s.diveDelay=0;s.enemyDelay=1000;s.ufoDelay=1000;s.shields=[];
+  for(let i=0;i<360;i++)advance(s);assert.ok(s.aliens.every(a=>!a.dive));
+  const random=Math.random;Math.random=()=>0;
+  try{
+    s.level=3;s.diveDelay=0;assert.ok(advance(s).some(e=>e.type==="dive"));const diver=s.aliens.find(a=>a.dive);assert.ok(diver);
+    const saved=restoreGame(JSON.parse(JSON.stringify(s)),"invaders");assert.equal(saved.phase,"paused");assert.deepEqual(saved.aliens.find(a=>a.dive).dive,diver.dive);
+    let fired=false,deepest=0,returned=false;
+    for(let i=0;i<500;i++){s.bullets=[];const events=advance(s);if(diver.dive)deepest=Math.max(deepest,alienPosition(diver).y);if(events.some(e=>e.type==="dive-fire")){fired=true;assert.ok(s.bullets.some(b=>b.vy>0));}if(events.some(e=>e.type==="return")){returned=true;break;}}
+    assert.ok(fired&&returned);assert.ok(deepest>450);assert.equal(diver.dive,undefined);assert.ok(Math.abs((s.aliens[1].x-diver.x)-47)<.001);
+  }finally{Math.random=random;}
+});
+test("a diving alien can be hit and is not restored to formation",()=>{
+  const s=newGame("invaders");s.phase="running";s.level=3;s.enemyDelay=1000;s.diveDelay=1000;s.shields=[];
+  const diver=s.aliens[0];diver.dive={elapsed:1.5,targetX:240,fired:false};const pos=alienPosition(diver);
+  s.bullets=[{x:pos.x+5,y:pos.y+10,w:4,h:12,vy:-410}];assert.ok(advance(s).some(e=>e.type==="destroy"));assert.equal(s.score,20);assert.equal(s.aliens.length,39);assert.ok(!s.aliens.includes(diver));
+  for(let i=0;i<500;i++)assert.ok(!advance(s).some(e=>e.type==="return"));assert.equal(s.aliens.length,39);
+});
+test("damaged shields and a dive survive save and resume",()=>{
+  const s=newGame("invaders");s.phase="running";s.level=3;s.shields[0].hp=1;s.shields.splice(1,1);s.aliens[0].dive={elapsed:1.4,targetX:200,fired:true};s.bullets=[{x:150,y:390,w:4,h:11,vx:50,vy:190}];
+  const resumed=restoreGame(JSON.parse(JSON.stringify(s)),"invaders");assert.equal(resumed.phase,"paused");assert.deepEqual(resumed.shields,s.shields);assert.deepEqual(resumed.aliens[0].dive,s.aliens[0].dive);assert.deepEqual(resumed.bullets,s.bullets);
 });
 test("formations change for 20,000 levels and remain within the playfield",()=>{
   const s=newGame("breakout"),seen=new Set();

@@ -33,9 +33,22 @@ function bricks(level){
   return result;
 }
 function aliens(){return Array.from({length:40},(_,i)=>({x:52+(i%8)*47,y:55+Math.floor(i/8)*35,w:30,h:22,color:Math.floor(i/8)%5}));}
+function shields(){
+  const cells=[];
+  for(const left of [65,210,355])for(let row=0;row<4;row++)for(let col=0;col<6;col++){
+    if(row===3&&(col===2||col===3))continue;
+    cells.push({x:left+col*10,y:440+row*8,hp:2});
+  }
+  return cells;
+}
+export function alienPosition(a){
+  if(!a.dive)return {x:a.x,y:a.y};
+  const t=clamp(a.dive.elapsed/4,0,1),arc=Math.sin(Math.PI*t);
+  return {x:clamp(a.x+(a.dive.targetX-a.x-a.w/2)*arc+80*Math.sin(2*Math.PI*t),0,W-a.w),y:a.y+Math.max(0,490-a.y)*arc};
+}
 export function newGame(kind){
   if(kind==="breakout")return {version:1,kind,phase:"ready",score:0,lives:3,level:1,paddle:240,ball:{x:240,y:517,vx:150,vy:-240},bricks:bricks(1),powerups:[],laserTime:0,laserDelay:0,lasers:[]};
-  if(kind==="invaders")return {version:1,kind,phase:"ready",score:0,lives:3,level:1,ship:240,aliens:aliens(),bullets:[],direction:1,fireDelay:0,enemyDelay:1,ufo:null,ufoDelay:12};
+  if(kind==="invaders")return {version:1,kind,phase:"ready",score:0,lives:3,level:1,ship:240,aliens:aliens(),bullets:[],direction:1,fireDelay:0,enemyDelay:1,ufo:null,ufoDelay:12,shields:shields(),diveDelay:5};
   throw new Error("Unknown game");
 }
 export function validGame(s,kind){
@@ -45,14 +58,15 @@ export function validGame(s,kind){
   const rect=o=>o&&[o.x,o.y,o.w,o.h,o.color].every(num)&&o.w>0&&o.h>0;
   if(kind==="breakout")return num(s.paddle)&&s.ball&&[s.ball.x,s.ball.y,s.ball.vx,s.ball.vy].every(num)&&Array.isArray(s.bricks)&&s.bricks.length<=50&&s.bricks.every(rect)&&
     Array.isArray(s.powerups)&&s.powerups.length<=50&&s.powerups.every(p=>p&&[p.x,p.y].every(num)&&["laser","life"].includes(p.type))&&num(s.laserTime)&&s.laserTime>=0&&num(s.laserDelay)&&Array.isArray(s.lasers)&&s.lasers.length<=100&&s.lasers.every(b=>b&&[b.x,b.y].every(num));
-  return num(s.ship)&&[-1,1].includes(s.direction)&&num(s.fireDelay)&&num(s.enemyDelay)&&Array.isArray(s.aliens)&&s.aliens.length<=40&&s.aliens.every(rect)&&
-    Array.isArray(s.bullets)&&s.bullets.length<=100&&s.bullets.every(b=>b&&[b.x,b.y,b.w,b.h,b.vy].every(num))&&num(s.ufoDelay)&&(s.ufo===null||(s.ufo&&[s.ufo.x,s.ufo.y,s.ufo.vx].every(num)));
+  return num(s.ship)&&[-1,1].includes(s.direction)&&num(s.fireDelay)&&num(s.enemyDelay)&&Array.isArray(s.aliens)&&s.aliens.length<=40&&s.aliens.every(a=>rect(a)&&(!a.dive||(num(a.dive.elapsed)&&a.dive.elapsed>=0&&a.dive.elapsed<=4&&num(a.dive.targetX)&&typeof a.dive.fired==="boolean")))&&
+    Array.isArray(s.bullets)&&s.bullets.length<=100&&s.bullets.every(b=>b&&[b.x,b.y,b.w,b.h,b.vy].every(num)&&(b.vx===undefined||num(b.vx)))&&num(s.ufoDelay)&&(s.ufo===null||(s.ufo&&[s.ufo.x,s.ufo.y,s.ufo.vx].every(num)))&&
+    Array.isArray(s.shields)&&s.shields.length<=66&&s.shields.every(c=>c&&[c.x,c.y].every(num)&&Number.isInteger(c.hp)&&c.hp>=1&&c.hp<=2)&&num(s.diveDelay);
 }
 export function restoreGame(s,kind){
   if(!s||typeof s!=="object")throw new Error("Invalid saved game");
   const result=structuredClone(s);
   if(kind==="breakout"){result.powerups??=[];result.laserTime??=0;result.laserDelay??=0;result.lasers??=[];}
-  else{result.ufo??=null;result.ufoDelay??=12;}
+  else{result.ufo??=null;result.ufoDelay??=12;result.shields??=shields();result.diveDelay??=5;}
   if(!validGame(result,kind))throw new Error("Invalid saved game");
   if(result.phase==="running")result.phase="paused";return result;
 }
@@ -120,25 +134,41 @@ export function advance(s){
       s.direction*=-1;for(const a of s.aliens)a.y+=12;events.push({type:"step"});
     }
     for(const a of s.aliens)a.x+=s.direction*speed*STEP;
+    if(s.level>=3){
+      s.diveDelay-=STEP;
+      if(s.diveDelay<=0&&s.aliens.length&&!s.aliens.some(a=>a.dive)){
+        const a=s.aliens[Math.floor(Math.random()*s.aliens.length)];a.dive={elapsed:0,targetX:s.ship,fired:false};s.diveDelay=7+Math.random()*5;events.push({type:"dive"});
+      }
+    }
+    for(const a of s.aliens)if(a.dive){
+      a.dive.elapsed=Math.min(4,a.dive.elapsed+STEP);
+      const position=alienPosition(a);
+      if(!a.dive.fired&&a.dive.elapsed>=1.75&&position.y>=420){
+        a.dive.fired=true;s.bullets.push({x:position.x+a.w/2-2,y:position.y+a.h,w:4,h:11,vx:clamp((s.ship-position.x-a.w/2)*3,-150,150),vy:190});events.push({type:"dive-fire"});
+      }
+      if(a.dive.elapsed>=4){delete a.dive;events.push({type:"return"});}
+    }
     s.ufoDelay-=STEP;
     if(!s.ufo&&s.ufoDelay<=0){const fromLeft=Math.random()<.5;s.ufo={x:fromLeft?-45:W+5,y:20,vx:fromLeft?110:-110};}
     if(s.ufo){s.ufo.x+=s.ufo.vx*STEP;if(s.ufo.x>W+50||s.ufo.x< -60){s.ufo=null;s.ufoDelay=15+Math.random()*10;}}
     if(s.aliens.some(a=>a.y+a.h>=530)){s.lives=0;s.phase="lost";events.push({type:"life"});return events;}
     if(s.enemyDelay<=0&&s.aliens.length){
       const a=s.aliens[Math.floor(Math.random()*s.aliens.length)];
-      s.bullets.push({x:a.x+a.w/2-2,y:a.y+a.h,w:4,h:11,vy:130+Math.min(80,s.level*5)});
+      const position=alienPosition(a);s.bullets.push({x:position.x+a.w/2-2,y:position.y+a.h,w:4,h:11,vy:130+Math.min(80,s.level*5)});
       s.enemyDelay=Math.max(.35,1.1-s.level*.04);
     }
-    for(const b of s.bullets)b.y+=b.vy*STEP;
+    for(const b of s.bullets){b.x+=(b.vx||0)*STEP;b.y+=b.vy*STEP;}
     for(const b of s.bullets){
+      const shield=s.shields.findIndex(c=>overlap(b,{x:c.x,y:c.y,w:10,h:8}));
+      if(shield>=0){const cell=s.shields[shield];cell.hp--;if(!cell.hp)s.shields.splice(shield,1);b.y=b.vy<0?-100:H+100;events.push({type:"shield"});continue;}
       if(b.vy<0){
         if(s.ufo&&overlap(b,{x:s.ufo.x,y:s.ufo.y,w:42,h:18})){events.push({type:"destroy",x:s.ufo.x+21,y:s.ufo.y+9,color:1});s.ufo=null;s.ufoDelay=15+Math.random()*10;s.score+=200;b.y=-100;continue;}
-        const index=s.aliens.findIndex(a=>overlap(a,b));
-        if(index>=0){const a=s.aliens.splice(index,1)[0];b.y=-100;s.score+=20;events.push({type:"destroy",x:a.x+a.w/2,y:a.y+a.h/2,color:a.color});}
+        const index=s.aliens.findIndex(a=>overlap({...a,...alienPosition(a)},b));
+        if(index>=0){const a=s.aliens[index],position=alienPosition(a);s.aliens.splice(index,1);b.y=-100;s.score+=20;events.push({type:"destroy",x:position.x+a.w/2,y:position.y+a.h/2,color:a.color});}
       }else if(overlap(b,{x:s.ship-24,y:540,w:48,h:18})){b.y=H+100;lostLife(s,events);break;}
     }
     s.bullets=s.bullets.filter(b=>b.y>-20&&b.y<H+20);
-    if(!s.aliens.length){s.level++;s.aliens=aliens();s.bullets=[];s.direction=1;s.phase="ready";s.enemyDelay=1;s.ufo=null;s.ufoDelay=12;events.push({type:"level"});}
+    if(!s.aliens.length){s.level++;s.aliens=aliens();s.bullets=[];s.direction=1;s.phase="ready";s.enemyDelay=1;s.ufo=null;s.ufoDelay=12;s.shields=shields();s.diveDelay=5;events.push({type:"level"});}
   }
   return events;
 }

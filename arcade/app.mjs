@@ -1,4 +1,4 @@
-import {W,H,STEP,newGame,restoreGame,move,aim,fire,advance} from "./engine.mjs";
+import {W,H,STEP,newGame,restoreGame,move,aim,fire,advance,alienPosition} from "./engine.mjs";
 const $=id=>document.getElementById(id),kind=document.body.dataset.game,key=`road-arcade.${kind}.v1`;
 const canvas=$("canvas"),ctx=canvas.getContext("2d"),colors=["#ff719d","#ffbf69","#fff07e","#80e8d0","#83b7ff"];
 let state=newGame(kind),best=0,muted=false,audio,last=0,acc=0,ticks=0,particles=[],held=new Set(),audioFailed=false;
@@ -21,7 +21,7 @@ async function activateAudio(){
 function sound(type){
   if(muted||!audio||audio.state!=="running")return;
   const osc=audio.createOscillator(),gain=audio.createGain(),now=audio.currentTime;
-  const [a,b,d]=type==="destroy"?[650,90,.16]:type==="powerup"?[300,900,.2]:type==="fire"?[950,330,.09]:type==="life"?[250,65,.25]:[420,260,.07];
+  const [a,b,d]=type==="destroy"?[650,90,.16]:type==="shield"?[280,170,.06]:type==="dive"?[550,180,.2]:type==="dive-fire"?[650,150,.13]:type==="powerup"?[300,900,.2]:type==="fire"?[950,330,.09]:type==="life"?[250,65,.25]:[420,260,.07];
   osc.type=type==="destroy"?"sawtooth":"square";osc.frequency.setValueAtTime(a,now);osc.frequency.exponentialRampToValueAtTime(b,now+d);
   gain.gain.setValueAtTime(.035,now);gain.gain.exponentialRampToValueAtTime(.0001,now+d);
   osc.connect(gain);gain.connect(audio.destination);osc.start(now);osc.stop(now+d+.01);
@@ -85,7 +85,8 @@ function draw(){
     ctx.fillStyle="#ff8bc7";for(const laser of state.lasers)ctx.fillRect(laser.x-2,laser.y,4,12);
     if(state.laserTime>0){ctx.fillStyle="#ff8bc7";ctx.fillRect(state.paddle-39,550,7,6);ctx.fillRect(state.paddle+32,550,7,6);}
   }else{
-    for(const a of state.aliens){ctx.fillStyle=colors[a.color%colors.length];ctx.fillRect(a.x+4,a.y+3,a.w-8,a.h-5);ctx.fillRect(a.x,a.y+9,a.w,7);ctx.fillStyle="#071023";ctx.fillRect(a.x+8,a.y+8,4,4);ctx.fillRect(a.x+18,a.y+8,4,4);}
+    for(const a of state.aliens){const {x,y}=alienPosition(a);ctx.fillStyle=colors[a.color%colors.length];ctx.fillRect(x+4,y+3,a.w-8,a.h-5);ctx.fillRect(x,y+9,a.w,7);ctx.fillStyle="#071023";ctx.fillRect(x+8,y+8,4,4);ctx.fillRect(x+18,y+8,4,4);}
+    for(const cell of state.shields){ctx.fillStyle=cell.hp===2?"#8cebd8":"#3f847a";ctx.fillRect(cell.x,cell.y,10,8);ctx.fillStyle="#08142755";ctx.fillRect(cell.x+8,cell.y,2,8);}
     ctx.fillStyle="#8cebd8";ctx.beginPath();ctx.moveTo(state.ship,532);ctx.lineTo(state.ship+25,558);ctx.lineTo(state.ship-25,558);ctx.closePath();ctx.fill();
     for(const b of state.bullets){ctx.fillStyle=b.vy<0?"#fff59d":"#ff8b9b";ctx.fillRect(b.x,b.y,b.w,b.h);}
     if(state.ufo){ctx.fillStyle="#ff8bc7";ctx.fillRect(state.ufo.x+8,state.ufo.y,26,6);ctx.fillRect(state.ufo.x,state.ufo.y+6,42,8);ctx.fillStyle="#fff07e";ctx.fillRect(state.ufo.x+10,state.ufo.y+8,4,3);ctx.fillRect(state.ufo.x+28,state.ufo.y+8,4,3);}
@@ -101,7 +102,7 @@ function loop(time){
       if(held.has("left"))move(state,-1);if(held.has("right"))move(state,1);if(held.has("fire")||held.has("mouse-fire"))shot();
       const events=advance(state);for(const e of events){if(e.type==="destroy")burst(e);sound(e.type);}
       acc-=STEP;ticks++;
-      if(events.some(e=>["destroy","level","life","powerup"].includes(e.type))||ticks>=60){ticks=0;save();display();}
+      if(events.some(e=>["destroy","level","life","powerup","shield","dive","dive-fire","return"].includes(e.type))||ticks>=60){ticks=0;save();display();}
     }
   }
   draw();requestAnimationFrame(loop);
