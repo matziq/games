@@ -1,1 +1,11 @@
-.maze-stage{aspect-ratio:1/1}.pad{display:grid;grid-template-columns:repeat(3,minmax(48px,72px));gap:7px;justify-content:center;margin:14px auto}.pad button{min-width:48px;font-size:1.35rem}.pad [data-dir=up]{grid-column:2}.pad [data-dir=left]{grid-column:1;grid-row:2}.pad [data-dir=down]{grid-column:2;grid-row:2}.pad [data-dir=right]{grid-column:3;grid-row:2}
+body{background:radial-gradient(ellipse at 50% 0%,#20144a,#070611 60%)}
+.arcade-panel{background:#0b0b1c;border-color:#514c89;box-shadow:0 12px 45px #0008}
+.scoreboard{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;color:#fff;text-align:center;font-family:ui-monospace,Consolas,monospace;font-weight:800}
+.scoreboard span{display:block;color:#ff9ac9;font-size:clamp(.65rem,2.4vw,.8rem);letter-spacing:.04em}
+.scoreboard strong{display:block;font-size:clamp(.85rem,3vw,1.15rem);margin-top:4px}
+.maze-stage{aspect-ratio:21/23;max-width:480px;background:#05050f;border-color:#5e5fba;border-radius:4px}
+.maze-stage .overlay{background:#05050f55}
+.maze-stage .overlay p{background:#080718dd;color:#ffeb75;border:0;font:800 clamp(1rem,4vw,1.4rem) ui-monospace,Consolas,monospace;letter-spacing:.1em}
+.pad{display:grid;grid-template-columns:repeat(3,minmax(48px,72px));gap:7px;justify-content:center;margin:14px auto}
+.pad button{min-width:48px;font-size:1.35rem}
+.pad [data-dir=up]{grid-column:2}.pad [data-dir=left]{grid-column:1;grid-row:2}.pad [data-dir=down]{grid-column:2;grid-row:2}.pad [data-dir=right]{grid-column:3;grid-row:2}
