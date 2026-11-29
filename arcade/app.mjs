@@ -37,26 +37,28 @@ function display(){
   $("start").disabled=state.phase==="running"||state.phase==="lost";$("start").textContent=state.phase==="paused"?"Resume":state.phase==="ready"&&state.score?"Continue":"Start";
   $("pause").disabled=state.phase!=="running";$("mute").textContent=muted?"Unmute":"Mute";$("mute").setAttribute("aria-pressed",String(muted));
   const msg={ready:state.score?"Ready for the next turn. Press Continue.":"Press Start to play.",paused:"Paused. Your progress is saved.",lost:"Game over! Choose New game to play again.",running:""};
-  $("overlay").hidden=state.phase==="running";$("message").textContent=msg[state.phase];$("status").textContent=state.phase==="running"?(kind==="breakout"&&state.laserTime>0?`Lasers active: ${Math.ceil(state.laserTime)} seconds. Click the playfield, or press Fire or Space.`:"Playing."):msg[state.phase];
+  const stuck=kind==="breakout"&&[state.ball,...state.extraBalls].some(b=>b.stuck);
+  const playing=stuck?"Ball caught! Release and press Fire to launch.":kind==="breakout"&&state.flameTime>0?`Flames active: ${Math.ceil(state.flameTime)} seconds.`:kind==="breakout"&&state.laserTime>0?`Lasers active: ${Math.ceil(state.laserTime)} seconds.`:kind==="breakout"&&state.stickyTime>0?`Sticky paddle: ${Math.ceil(state.stickyTime)} seconds.`:"Playing.";
+  $("overlay").hidden=state.phase==="running";$("message").textContent=msg[state.phase];$("status").textContent=state.phase==="running"?playing:msg[state.phase];
 }
 function start(){if(!["ready","paused"].includes(state.phase))return;state.phase="running";last=0;acc=0;activateAudio();save();display();canvas.focus({preventScroll:true});}
 function pause(){if(state.phase!=="running")return;state.phase="paused";held.clear();last=0;acc=0;save();display();}
-function shot(){if(fire(state))sound("fire");}
+function shot(fresh=false){if(fire(state,fresh)){sound("fire");display();}}
 $("start").addEventListener("click",start);$("pause").addEventListener("click",pause);
 $("restart").addEventListener("click",()=>{if(state.score||state.phase==="running"||state.phase==="paused"){if(!confirm("Start a new game? Current progress will be lost."))return;}state=newGame(kind);particles=[];held.clear();save();display();});
 $("mute").addEventListener("click",()=>{muted=!muted;if(!muted)activateAudio();save();display();});
 function holdButton(id,action){
   const el=$(id);if(!el)return;
-  el.addEventListener("pointerdown",e=>{e.preventDefault();el.setPointerCapture(e.pointerId);held.add(action);activateAudio();if(action==="fire")shot();});
+  el.addEventListener("pointerdown",e=>{e.preventDefault();el.setPointerCapture(e.pointerId);held.add(action);activateAudio();if(action==="fire")shot(true);});
   for(const name of ["pointerup","pointercancel","lostpointercapture"])el.addEventListener(name,()=>held.delete(action));
-  el.addEventListener("click",e=>{if(e.detail===0&&action==="fire"){activateAudio().then(shot);}});
+  el.addEventListener("click",e=>{if(e.detail===0&&action==="fire"){activateAudio();shot(true);}});
 }
 holdButton("left","left");holdButton("right","right");holdButton("fire","fire");
 canvas.addEventListener("pointerdown",e=>{
   if(state.phase!=="running")return;
   canvas.setPointerCapture(e.pointerId);
   aim(state,(e.clientX-canvas.getBoundingClientRect().left)/canvas.getBoundingClientRect().width*W);
-  if(e.pointerType==="mouse"&&e.button===0){held.add("mouse-fire");activateAudio();shot();}
+  if(e.pointerType==="mouse"&&e.button===0){held.add("mouse-fire");activateAudio();shot(true);}
 });
 canvas.addEventListener("pointermove",e=>{
   if(e.pointerType==="mouse"&&!(e.buttons&1))held.delete("mouse-fire");
@@ -66,7 +68,7 @@ for(const name of ["pointerup","pointercancel","lostpointercapture"])canvas.addE
 window.addEventListener("keydown",e=>{
   if(e.target.closest("button,a,input,select,textarea"))return;
   const map={ArrowLeft:"left",KeyA:"left",ArrowRight:"right",KeyD:"right",Space:"fire"};
-  if(map[e.code]){e.preventDefault();held.add(map[e.code]);if(e.code==="Space"&&!e.repeat){activateAudio();shot();}}
+  if(map[e.code]){e.preventDefault();held.add(map[e.code]);if(e.code==="Space"&&!e.repeat){activateAudio();shot(true);}}
   if(e.code==="KeyP"&&!e.repeat){e.preventDefault();if(state.phase==="running")pause();else if(state.phase==="paused")start();}
 });
 window.addEventListener("keyup",e=>{const map={ArrowLeft:"left",KeyA:"left",ArrowRight:"right",KeyD:"right",Space:"fire"};if(map[e.code])held.delete(map[e.code]);});
@@ -80,10 +82,18 @@ function draw(){
   ctx.fillStyle="#b6d6ee77";for(let i=0;i<55;i++)ctx.fillRect((i*97+19)%W,(i*139+31)%H,2,2);
   if(kind==="breakout"){
     for(const b of state.bricks){ctx.fillStyle=colors[b.color%colors.length];ctx.fillRect(b.x,b.y,b.w,b.h);ctx.fillStyle="#ffffff55";ctx.fillRect(b.x+3,b.y+2,b.w-6,3);}
-    ctx.fillStyle="#8cebd8";ctx.fillRect(state.paddle-43,555,86,11);ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(state.ball.x,state.ball.y,7,0,Math.PI*2);ctx.fill();
-    for(const p of state.powerups){ctx.fillStyle=p.type==="laser"?"#fff07e":"#ff8bc7";ctx.fillRect(p.x-10,p.y-8,20,16);ctx.fillStyle="#081427";ctx.font="bold 13px sans-serif";ctx.fillText(p.type==="laser"?"L":"+",p.x-4,p.y+5);}
+    ctx.fillStyle=state.stickyTime>0?"#c0a5ff":"#8cebd8";ctx.fillRect(state.paddle-43,555,86,11);
+    ctx.fillStyle="#fff";for(const b of [state.ball,...state.extraBalls]){ctx.beginPath();ctx.arc(b.x,b.y,7,0,Math.PI*2);ctx.fill();}
+    const pickupColors={laser:"#fff07e",life:"#ff8bc7",sticky:"#c0a5ff",multi:"#80e8d0",flame:"#ff9959"},pickupLabels={laser:"L",life:"+",sticky:"S",multi:"M",flame:"F"};
+    for(const p of state.powerups){ctx.fillStyle=pickupColors[p.type];ctx.fillRect(p.x-10,p.y-8,20,16);ctx.fillStyle="#081427";ctx.font="bold 13px sans-serif";ctx.fillText(pickupLabels[p.type],p.x-4,p.y+5);}
     ctx.fillStyle="#ff8bc7";for(const laser of state.lasers)ctx.fillRect(laser.x-2,laser.y,4,12);
     if(state.laserTime>0){ctx.fillStyle="#ff8bc7";ctx.fillRect(state.paddle-39,550,7,6);ctx.fillRect(state.paddle+32,550,7,6);}
+    for(const flame of state.flames){
+      ctx.fillStyle="#e64522";ctx.fillRect(flame.x-7,0,14,555);
+      ctx.fillStyle="#ff9c36";ctx.fillRect(flame.x-4,0,8,555);
+      ctx.fillStyle="#ffe38b";ctx.fillRect(flame.x-2,0,4,555);
+      for(let y=10;y<555;y+=24){const shift=reduced.matches?0:Math.sin(flame.remaining*25+y)*3;ctx.fillStyle="#ff7c2d";ctx.beginPath();ctx.moveTo(flame.x-7,y+16);ctx.lineTo(flame.x-12+shift,y+10);ctx.lineTo(flame.x-7,y);ctx.moveTo(flame.x+7,y+16);ctx.lineTo(flame.x+12+shift,y+10);ctx.lineTo(flame.x+7,y);ctx.fill();}
+    }
   }else{
     for(const a of state.aliens){const {x,y}=alienPosition(a);ctx.fillStyle=colors[a.color%colors.length];ctx.fillRect(x+4,y+3,a.w-8,a.h-5);ctx.fillRect(x,y+9,a.w,7);ctx.fillStyle="#071023";ctx.fillRect(x+8,y+8,4,4);ctx.fillRect(x+18,y+8,4,4);}
     for(const cell of state.shields){ctx.fillStyle=cell.hp===2?"#8cebd8":"#3f847a";ctx.fillRect(cell.x,cell.y,10,8);ctx.fillStyle="#08142755";ctx.fillRect(cell.x+8,cell.y,2,8);}
@@ -102,7 +112,7 @@ function loop(time){
       if(held.has("left"))move(state,-1);if(held.has("right"))move(state,1);if(held.has("fire")||held.has("mouse-fire"))shot();
       const events=advance(state);for(const e of events){if(e.type==="destroy")burst(e);sound(e.type);}
       acc-=STEP;ticks++;
-      if(events.some(e=>["destroy","level","life","powerup","shield","dive","dive-fire","return"].includes(e.type))||ticks>=60){ticks=0;save();display();}
+      if(events.some(e=>["destroy","level","life","powerup","catch","shield","dive","dive-fire","return"].includes(e.type))||ticks>=60){ticks=0;save();display();}
     }
   }
   draw();requestAnimationFrame(loop);

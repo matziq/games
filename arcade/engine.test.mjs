@@ -98,6 +98,45 @@ test("damaged shields and a dive survive save and resume",()=>{
   const s=newGame("invaders");s.phase="running";s.level=3;s.shields[0].hp=1;s.shields.splice(1,1);s.aliens[0].dive={elapsed:1.4,targetX:200,fired:true};s.bullets=[{x:150,y:390,w:4,h:11,vx:50,vy:190}];
   const resumed=restoreGame(JSON.parse(JSON.stringify(s)),"invaders");assert.equal(resumed.phase,"paused");assert.deepEqual(resumed.shields,s.shields);assert.deepEqual(resumed.aliens[0].dive,s.aliens[0].dive);assert.deepEqual(resumed.bullets,s.bullets);
 });
+test("sticky pickup catches the ball until a fresh fire and follows the paddle",()=>{
+  const s=newGame("breakout");s.phase="running";s.powerups=[{x:s.paddle,y:545,type:"sticky"}];advance(s);assert.ok(s.stickyTime>0);
+  s.ball={x:s.paddle+10,y:547,vx:0,vy:240};assert.ok(advance(s).some(e=>e.type==="catch"));assert.ok(s.ball.stuck);
+  aim(s,300);advance(s);assert.equal(s.ball.x,310);assert.equal(fire(s,false),false);assert.ok(s.ball.stuck);
+  const saved=restoreGame(JSON.parse(JSON.stringify(s)),"breakout");assert.equal(saved.phase,"paused");assert.ok(saved.ball.stuck);assert.equal(saved.stickyTime,s.stickyTime);
+  saved.phase="running";assert.ok(fire(saved,true));assert.equal(saved.ball.stuck,false);assert.ok(saved.ball.vy<0);
+});
+test("multiball creates three trajectories and only the final lost ball costs a life",()=>{
+  const s=newGame("breakout");s.phase="running";s.powerups=[{x:s.paddle,y:545,type:"multi"}];advance(s);
+  assert.equal(s.extraBalls.length,2);assert.notEqual(s.extraBalls[0].vx,s.extraBalls[1].vx);
+  s.ball.y=620;advance(s);assert.equal(s.lives,3);assert.equal(s.extraBalls.length,1);assert.equal(s.phase,"running");
+  s.ball.y=620;advance(s);assert.equal(s.lives,3);assert.equal(s.extraBalls.length,0);
+  const resumed=restoreGame(JSON.parse(JSON.stringify(s)),"breakout");resumed.phase="running";resumed.ball.y=620;advance(resumed);assert.equal(resumed.lives,2);assert.equal(resumed.phase,"ready");
+});
+test("flames burn every intersecting brick once without hitting neighboring columns",()=>{
+  const s=newGame("breakout");s.phase="running";s.ball={x:400,y:400,vx:0,vy:-240};
+  s.bricks=[{x:230,y:65,w:39,h:17,color:0},{x:230,y:111,w:39,h:17,color:1},{x:280,y:65,w:39,h:17,color:2}];
+  s.powerups=[{x:240,y:545,type:"flame"}];advance(s);assert.ok(s.flameTime>0);assert.ok(fire(s,true));
+  const events=advance(s);assert.equal(events.filter(e=>e.type==="destroy").length,2);assert.equal(s.score,20);assert.equal(s.bricks.length,1);assert.equal(s.bricks[0].x,280);
+  advance(s);assert.equal(s.score,20);const saved=restoreGame(JSON.parse(JSON.stringify(s)),"breakout");assert.deepEqual(saved.flames,s.flames);assert.equal(saved.flameTime,s.flameTime);
+  saved.phase="running";saved.paddle=295;saved.flameDelay=0;fire(saved,true);assert.ok(advance(saved).some(e=>e.type==="level"));assert.equal(saved.level,2);
+});
+test("powerups and multiball migrate old progress and retain new saved state",()=>{
+  const s=newGame("breakout");s.phase="running";s.powerups=[{x:240,y:545,type:"multi"}];advance(s);
+  s.flameTime=10;s.stickyTime=8;s.extraBalls[0].stuck=true;s.extraBalls[0].offset=12;
+  const resumed=restoreGame(JSON.parse(JSON.stringify(s)),"breakout");assert.deepEqual(resumed.extraBalls,s.extraBalls);assert.equal(resumed.flameTime,10);assert.equal(resumed.stickyTime,8);
+  delete s.extraBalls;delete s.flameTime;delete s.flameDelay;delete s.flames;delete s.stickyTime;
+  const old=restoreGame(s,"breakout");assert.deepEqual(old.extraBalls,[]);assert.equal(old.flameTime,0);assert.equal(old.stickyTime,0);
+});
+test("all five powerups can drop from a broken brick",()=>{
+  const original=Math.random;
+  try{
+    for(const [index,type] of ["laser","life","sticky","multi","flame"].entries()){
+      const s=newGame("breakout");s.phase="running";const b=s.bricks[0];s.ball={x:b.x+10,y:b.y+b.h+8,vx:0,vy:-240};
+      let n=0;Math.random=()=>n++%2===0?0:(index+.5)/5;
+      advance(s);assert.equal(s.powerups[0].type,type);
+    }
+  }finally{Math.random=original;}
+});
 test("formations change for 20,000 levels and remain within the playfield",()=>{
   const s=newGame("breakout"),seen=new Set();
   for(let level=1;level<=20000;level++){
