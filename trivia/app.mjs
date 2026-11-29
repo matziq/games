@@ -78,7 +78,7 @@ function render() {
 }
 $("setup-form").addEventListener("submit", event => {
   event.preventDefault();
-  try { state = newMatch([...document.querySelectorAll('input[name="player"]')].slice(0, Number($("player-count").value)).map(input => input.value), $("difficulty").value); }
+  try { state = newMatch([...document.querySelectorAll('input[name="player"]')].slice(0, Number($("player-count").value)).map(input => input.value)); }
   catch (error) { warn(error.message); return; }
   save(); render();
 });

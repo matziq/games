@@ -36,8 +36,9 @@ allowed before the game waits for the latest fruit to land.
 
 **Classic** is the default: no random wind or fruit decay. **Chaos**, selected
 in the menu for the next run, restores the original gusts and decay (fruit
-start attracting flies after 20 idle seconds and shrink 4 seconds later).
-A hit from another fruit scares the fly onto a different fruit and restarts its timer.
+start attracting flies after 20 idle seconds; a fly's attack shrinks the fruit after 5 seconds).
+A hit from another fruit scares the fly away; it returns to the same fruit about 2 seconds
+later and restarts its attack.
 Classic and Chaos have separate score tables.
 
 ### Arcade cabinet (optional)
@@ -52,10 +53,12 @@ and arcade rules. The default look and rules are unchanged when it is off.
 - **Sound:** chip-style pulse and noise voices. Merges climb a pentatonic scale with
   the chain, the diamond gets a fanfare, and runs open and close with short jingles.
   The game-over cue plays before audio sleeps. A two-note alarm sounds when the danger
-  countdown starts (in both looks), with ticks each second in the cabinet.
+  countdown starts, with ticks each second (cabinet only; the casual look stays quiet).
 - **Scoring rewards chains, not volume.** Each merge of a bigger fruit than the last
   one inside the combo window climbs the chain (x1, x1.5, x2, x3, x4, x6); a smaller
   fruit restarts it, and cherry or grape merges always score x1.
+- **Aiming:** arrow-button and keyboard aim stays selected while moving the mouse
+  across the bowl to Drop. Press the board to switch back to direct pointer aiming.
 - **Pace:** the level rises every 20 drops (up to 9). Each level adds 4% gravity and
   10% to the score.
 - **One credit per run:** when the bowl overflows, Continue clears the top of the bowl

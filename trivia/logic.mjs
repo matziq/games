@@ -9,9 +9,10 @@ function shuffle(items, random) {
   }
   return result;
 }
-export function newMatch(names, difficulty = "medium", random = Math.random) {
+export function newMatch(names, difficulty = "hard", random = Math.random) {
   const players = playerNames(names);
   if (!players.length || players.length > 4 || players.some(name => name.length > 24)) throw new Error("Enter one to four player names.");
+  if (difficulty !== "hard") throw new Error("New matches use hard questions.");
   const range = difficultyRanges[difficulty];
   if (!range || range[1] - range[0] < players.length * ROUNDS) throw new Error("Not enough questions for this difficulty.");
   const order = shuffle(Array.from({ length: range[1] - range[0] }, (_, i) => i + range[0]), random).slice(0, players.length * ROUNDS);

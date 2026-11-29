@@ -74,7 +74,7 @@ window.testGame = {
   queue: (a,b) => {currentFruit=fruitByKey.get(a);nextFruit=fruitByKey.get(b);updateHud();},
   idleFruit: () => { const b=fruitBodyAt(260,600,fruitByKey.get('apple')); b.plugin.lastActivityAt=-20000; World.add(world,b); },
   seedRandom: () => {let s=42;Math.random=()=>((s=Math.imul(s,1664525)+1013904223>>>0)/4294967296);},
-  flies: () => Composite.allBodies(world).filter(isFruitBody).map(b => ({key:b.plugin.fruitKey, fly:!!b.plugin.flyStartedAt})),
+  flies: () => Composite.allBodies(world).filter(isFruitBody).map(b => ({key:b.plugin.fruitKey, fly:!!b.plugin.flyStartedAt, away:(b.plugin.flyAwayUntil||0) > nowMs()})),
   plantFly: () => {
     const apple = fruitBodyAt(180, 500, fruitByKey.get('apple'));
     apple.plugin.flyStartedAt = nowMs() - 500;
@@ -87,6 +87,33 @@ window.testGame = {
     return { apple: apple.id, grape: grape.id };
   },
   scare: (hostId, hitterId) => scareFly(Composite.get(world, hostId, 'body'), Composite.get(world, hitterId, 'body')),
+  flyTarget: () => {
+    const b = fruitBodyAt(260, 500, fruitByKey.get('apple'));
+    Body.setStatic(b, true);
+    World.add(world, b);
+    return b.id;
+  },
+  flyStatus: id => {
+    const b = Composite.get(world, id, 'body');
+    return { now: nowMs(), key: b?.plugin?.fruitKey,
+      startedAt: b?.plugin?.flyStartedAt || 0, awayUntil: b?.plugin?.flyAwayUntil || 0 };
+  },
+  flyContacts: [],
+  strikeFly: targetId => {
+    const target = Composite.get(world, targetId, 'body'), f = fruitByKey.get('grape');
+    const hitter = fruitBodyAt(target.position.x, target.position.y - target.circleRadius - f.radius - 12, f);
+    Body.setVelocity(hitter, { x: 0, y: 6 });
+    const observe = event => {
+      if (event.pairs.some(p => (p.bodyA.id === targetId && p.bodyB.id === hitter.id)
+        || (p.bodyB.id === targetId && p.bodyA.id === hitter.id))) {
+        testGame.flyContacts.push({ targetId, hitterId: hitter.id, at: nowMs() });
+        Events.off(engine, 'collisionStart', observe);
+      }
+    };
+    Events.on(engine, 'collisionStart', observe);
+    World.add(world, hitter);
+    return hitter.id;
+  },
   masses: () => FRUITS.map(f => ({ key: f.key, radius: f.radius, mass: fruitBodyAt(0, 0, f).mass })),
   fall: (key) => {
     const b = fruitBodyAt(260, 200, fruitByKey.get(key));
@@ -376,6 +403,92 @@ try {
         assert.deepEqual(errors, []);
         await context.close();
     });
+    await test('Cabinet arrow-button aim survives moving across the board to Drop', async () => {
+        for (const touchMode of [false, true]) {
+            const { page, context, errors } = await setup({ width: 667, height: 375 }, touchMode);
+            await page.evaluate(() => { testGame.setArcade(true); testGame.begin(); });
+            const left = await centerOf(page, '#btnLeft');
+            const drop = await centerOf(page, '#btnDrop');
+            const touch = touchMode ? await touchPad(context, page) : null;
+            if (touch) {
+                await touch('touchStart', left.x, left.y);
+                await touch('touchEnd');
+            } else {
+                await page.mouse.click(left.x, left.y);
+            }
+            const aim = (await state(page)).inputX;
+            assert.equal(aim, 236);
+            if (touch) {
+                await touch('touchStart', drop.x, drop.y);
+                await touch('touchEnd');
+            } else {
+                await page.mouse.move(drop.x, drop.y, { steps: 20 });
+                await page.mouse.click(drop.x, drop.y);
+            }
+            const dropped = await state(page);
+            assert.equal(dropped.dropCount, 1);
+            assert.equal(dropped.inputX, aim, 'crossing the bowl must not replace button aim');
+            assert(Math.abs(dropped.bodies[0].x - aim) < 1.5);
+            await page.evaluate(() => testGame.frames(30));
+            await page.keyboard.press('ArrowRight');
+            const keyboardAim = (await state(page)).inputX;
+            const box = await page.locator('#game').boundingBox();
+            const boardX = box.x + box.width * .25;
+            const boardY = box.y + box.height * .3;
+            if (!touchMode) {
+                await page.mouse.move(boardX, boardY, { steps: 10 });
+                await page.mouse.move(drop.x, drop.y, { steps: 10 });
+                assert.equal((await state(page)).inputX, keyboardAim, 'keyboard aim also survives hover');
+            }
+            if (touch) {
+                await touch('touchStart', boardX, boardY);
+                await touch('touchEnd');
+            } else {
+                await page.mouse.click(boardX, boardY);
+            }
+            const directDrop = await state(page);
+            assert.equal(directDrop.dropCount, 2);
+            assert(Math.abs(directDrop.bodies[1].x - 130) < 1.5, 'a deliberate board gesture takes over aiming');
+            assert.deepEqual(errors, []);
+            await context.close();
+        }
+    });
+    await test('Cabinet drops stay at the current mouse, touch and keyboard aim', async () => {
+        for (const arcade of [false, true]) {
+            for (const touchMode of [false, true]) {
+                const { page, context, errors } = await setup({ width: 390, height: 844 }, touchMode);
+                await page.evaluate(arcade => { testGame.setArcade(arcade); testGame.begin(); }, arcade);
+                const box = await page.locator('#game').boundingBox();
+                const left = box.x + box.width * .25;
+                const right = box.x + box.width * .75;
+                const y = box.y + box.height * .3;
+                if (touchMode) {
+                    const touch = await touchPad(context, page);
+                    await touch('touchStart', left, y);
+                    await touch('touchMove', right, y);
+                    assert(Math.abs((await state(page)).inputX - 390) < 1.5);
+                    await touch('touchEnd');
+                } else {
+                    await page.mouse.move(left, y);
+                    await page.mouse.move(right, y);
+                    assert(Math.abs((await state(page)).inputX - 390) < 1.5);
+                    await page.mouse.click(right, y);
+                }
+                const dropped = await state(page);
+                assert.equal(dropped.dropCount, 1);
+                assert(Math.abs(dropped.bodies[0].x - 390) < 1.5, JSON.stringify(dropped));
+                await page.evaluate(() => testGame.frames(30));
+                await page.keyboard.press('ArrowLeft');
+                const aim = (await state(page)).inputX;
+                await page.keyboard.press('Space');
+                const keyboardDrop = await state(page);
+                assert.equal(keyboardDrop.dropCount, 2);
+                assert(Math.abs(keyboardDrop.bodies[1].x - aim) < 1.5);
+                assert.deepEqual(errors, []);
+                await context.close();
+            }
+        }
+    });
     await test('Pause/help/scores/background freeze physics and fuse; restart clears all queues', async () => {
         const { page, context, errors } = await setup();
         await page.evaluate(() => { testGame.begin(); const ids = testGame.pair(); window.__releaseHold = testGame.hold(ids); testGame.frames(20); });
@@ -423,7 +536,7 @@ try {
         assert.equal(await page.locator('#volSlider').inputValue(), '0');
         assert(await page.locator('#reducedEffects').isChecked());
         assert(await page.locator('#chaosMode').isChecked());
-        await page.evaluate(() => { testGame.begin(); testGame.idleFruit(); testGame.frames(300); });
+        await page.evaluate(() => { testGame.begin(); testGame.idleFruit(); testGame.frames(330); });
         assert.equal((await state(page)).runChaos, true);
         assert.equal((await state(page)).bodies[0].key, 'orange');
         await page.evaluate(() => { testGame.save(1000, 'TEST'); });
@@ -437,7 +550,7 @@ try {
         assert.deepEqual(errors, []);
         await context.close();
     });
-    await test('Merge stays in contact, and a hit moves the fruit fly onto another fruit', async () => {
+    await test('Merge stays in contact; a hit scares the fruit fly off, it returns in 2 seconds, and its attack takes 5', async () => {
         const { page, context, errors } = await setup();
         const result = await page.evaluate(() => {
             testGame.begin();
@@ -460,21 +573,89 @@ try {
             testGame.scare(planted.apple, planted.grape);
             testGame.freezeFruit();
             const moved = testGame.flies();
-            testGame.frames(140);
-            const beforeOldDeadline = testGame.flies();
-            testGame.frames(180);
-            return { armedBeforeSeparation, separated, separatedState, merged, moved, beforeOldDeadline, later: testGame.flies() };
+            testGame.frames(110);
+            const stillAway = testGame.flies();
+            testGame.frames(20);
+            const returned = testGame.flies();
+            testGame.frames(280);
+            const beforeShrink = testGame.flies();
+            testGame.frames(25);
+            return { armedBeforeSeparation, separated, separatedState, merged, moved, stillAway, returned, beforeShrink, later: testGame.flies() };
         });
         assert(result.armedBeforeSeparation);
         assert.deepEqual(result.separated, ['cherry', 'cherry']);
         assert(result.separatedState.bodies.every(b => !b.armed));
         assert.equal(result.separatedState.pending, 0);
         assert.deepEqual(result.merged, ['grape']);
-        assert.equal(result.moved.find(b => b.key === 'apple').fly, false);
-        assert.equal(result.moved.find(b => b.key === 'peach').fly, true);
-        assert.equal(result.moved.find(b => b.key === 'grape').fly, false);
-        assert(result.beforeOldDeadline.some(b => b.key === 'peach'), JSON.stringify(result.beforeOldDeadline));
-        assert(!result.later.some(b => b.key === 'peach'), JSON.stringify(result.later));
+        const apple = list => list.find(b => b.key === 'apple');
+        assert.deepEqual(apple(result.moved), { key: 'apple', fly: false, away: true }, 'the hit scares the fly off the apple');
+        assert(result.moved.every(b => b.key === 'apple' || (!b.fly && !b.away)), 'the fly does not jump to another fruit');
+        assert.deepEqual(apple(result.stillAway), { key: 'apple', fly: false, away: true }, JSON.stringify(result.stillAway));
+        assert.deepEqual(apple(result.returned), { key: 'apple', fly: true, away: false }, 'the fly returns about 2 seconds later');
+        assert.deepEqual(apple(result.beforeShrink), { key: 'apple', fly: true, away: false }, 'the restarted attack has not finished before 5 seconds');
+        assert(!result.later.some(b => b.key === 'apple'), JSON.stringify(result.later));
+        assert(result.later.some(b => b.key === 'orange'), 'after about 5 seconds of attack the apple shrinks to an orange');
+        assert(result.later.every(b => !b.fly), JSON.stringify(result.later));
+        assert.deepEqual(errors, []);
+        await context.close();
+    });
+    await test('Real physics collision scares an attacking fly; it returns after 2 seconds and restarts a 5-second attack', async () => {
+        const { page, context, errors } = await setup();
+        const result = await page.evaluate(() => {
+            testGame.setChaos(true);
+            testGame.begin();
+            const target = testGame.flyTarget();
+            let attacking = testGame.flyStatus(target);
+            for (let i = 0; i < 1210 && !attacking.startedAt; i++) {
+                testGame.frames(1);
+                attacking = testGame.flyStatus(target);
+            }
+            testGame.frames(180);
+            const beforeHit = testGame.flyStatus(target);
+            const hitter = testGame.strikeFly(target);
+            for (let i = 0; i < 20 && !testGame.flyContacts.length; i++) testGame.frames(1);
+            const hit = testGame.flyStatus(target);
+            // Separate after observing contact so later jitter cannot cause another scare.
+            testGame.separate(hitter, 70);
+            testGame.freezeFruit();
+            testGame.frames(110);
+            const stillAway = testGame.flyStatus(target);
+            let returned = stillAway;
+            for (let i = 0; i < 20 && !returned.startedAt; i++) {
+                testGame.frames(1);
+                returned = testGame.flyStatus(target);
+            }
+            testGame.frames(299);
+            const beforeShrink = testGame.flyStatus(target);
+            let shrunk = beforeShrink;
+            for (let i = 0; i < 5 && shrunk.key; i++) {
+                testGame.frames(1);
+                shrunk = testGame.flyStatus(target);
+            }
+            return { attacking, beforeHit, contacts: testGame.flyContacts, hit, stillAway,
+                returned, beforeShrink, shrunk, bodies: testGame.state().bodies, flies: testGame.flies() };
+        });
+        assert.equal(result.attacking.key, 'apple');
+        assert(result.attacking.startedAt > 0, 'an idle fruit naturally attracts a fly');
+        assert(result.beforeHit.now - result.beforeHit.startedAt >= 2990, 'the first attack is already about 3 seconds old');
+        assert.equal(result.contacts.length, 1, 'Matter.js emits a real collisionStart for the target and striker');
+        assert.equal(result.hit.startedAt, 0, 'the production collision handler scares the fly away');
+        assert(result.hit.awayUntil > result.hit.now);
+        assert.equal(result.stillAway.startedAt, 0);
+        assert(result.stillAway.awayUntil > result.stillAway.now, 'the fly remains away after about 1.8 seconds');
+        const awayTime = result.returned.startedAt - result.contacts[0].at;
+        assert(awayTime >= 2000 && awayTime <= 2020, `return delay was ${awayTime} ms`);
+        assert.equal(result.returned.key, 'apple', 'the fly returns to the same fruit');
+        assert.equal(result.returned.awayUntil, 0);
+        assert.equal(result.beforeShrink.key, 'apple', 'the original attack time is not carried over');
+        assert.equal(result.beforeShrink.startedAt, result.returned.startedAt);
+        assert(result.beforeShrink.now - result.returned.startedAt < 5000);
+        assert.equal(result.shrunk.key, undefined, 'the attacked body is replaced');
+        const attackTime = result.shrunk.now - result.returned.startedAt;
+        assert(attackTime >= 5000 && attackTime <= 5020, `restarted attack lasted ${attackTime} ms`);
+        assert.equal(result.bodies.filter(b => b.key === 'orange').length, 1, 'the apple shrinks by exactly one tier');
+        assert(result.flies.every(b => !b.fly && !b.away), 'the fly does not transfer to another fruit');
+        console.log(`  Physics evidence: ${result.contacts.length} collision, return ${awayTime.toFixed(2)} ms, restarted attack ${attackTime.toFixed(2)} ms`);
         assert.deepEqual(errors, []);
         await context.close();
     });
@@ -724,10 +905,22 @@ try {
         assert.deepEqual(errors, []);
         await context.close();
     });
-    await test('Game over plays its cue before audio sleeps, and danger sounds a warning once', async () => {
+    await test('Game over plays its cue before audio sleeps; the danger alarm is cabinet-only', async () => {
         const { page, context, errors } = await setup();
         await page.locator('#btnPlay').click();
         await page.waitForFunction(() => window._fpAudio?.ctx?.state === 'running');
+        const dangerTones = () => page.evaluate(() => {
+            const a = window._fpAudio, original = a._tone;
+            let n = 0;
+            a._cueAt = {};
+            a._tone = function (...args) { n++; return original.apply(this, args); };
+            try { a.danger(); } finally { a._tone = original; }
+            return n;
+        });
+        assert.equal(await dangerTones(), 0, 'the casual look gets no new danger alarm');
+        await page.evaluate(() => testGame.setArcade(true));
+        assert.equal(await dangerTones(), 2, 'the cabinet sounds a two-note alarm');
+        await page.evaluate(() => testGame.setArcade(false));
         await page.evaluate(() => {
             window.__cues = [];
             for (const name of ['danger', 'gameOver']) {
