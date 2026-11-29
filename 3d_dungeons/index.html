@@ -327,7 +327,7 @@ const creatures={
  cinder_wizard:{hp:67,speed:53,damage:19,color:'#e87847',reach:275,windup:1,cooldown:2.1,attack:'fire',shotSpeed:185,projectile:'#ff6b36'},
  dragon:{hp:850,speed:56,damage:24,color:'#a1523a',reach:320,windup:1.15,cooldown:2.6,attack:'dragon',shotSpeed:260,projectile:'#ff9d44'}
 };
-const keys=new Set(),mouse={x:0,y:0,active:false,down:false};let vw=900,vh=700,camera={x:0,y:0},state='title',world,player,enemies=[],props=[],loot=[],shots=[],effects=[],deathAnimations=[],floatingTexts=[],messages=[],depth=1,kills=0,clock=0,last=0,pathTimer=0,distances,bossDefeated=false;
+const keys=new Set(),mouse={x:0,y:0,active:false,down:false};let vw=900,vh=700,camera={x:0,y:0},state='title',world,player,enemies=[],props=[],loot=[],shots=[],effects=[],debris=[],deathAnimations=[],floatingTexts=[],messages=[],depth=1,kills=0,clock=0,last=0,pathTimer=0,distances,bossDefeated=false;
 const keyBindings={cycle:'t',potion:'q'};
 let difficulty='medium',currentFloor=1;
 function isWand(weapon){return weapon?.kind==='wand'}
@@ -362,7 +362,7 @@ function roomSpot(r){return {x:(integer(r.x+1,r.x+r.w-2)+.5)*T,y:(integer(r.y+1,
 let runCycle=1;
 function makeEnemy(type,p){const base=creatures[type];if(!base)throw new Error('Unknown creature: '+type);const scale=(1+(runCycle-1)*.25)*({easy:.75,medium:1,hard:1.35}[difficulty]),hp=(base.hp+(type==='dragon'?0:depth*6))*scale;return {...p,...base,type,speed:base.speed*(difficulty==='hard'?1.25:1),hp,max:hp,damage:base.damage*scale,radius:type==='dragon'?25:12,cool:random(.5,2),hit:0,wind:0,lunge:0,attackAngle:0,phase:0}}
 function loadFloor(d,s){
- depth=d;world=generate(s,d);enemies=[];props=[];loot=[];shots=[];effects=[];deathAnimations=[];floatingTexts=[];distances=null;bossDefeated=false;
+ depth=d;world=generate(s,d);enemies=[];props=[];loot=[];shots=[];effects=[];debris=[];deathAnimations=[];floatingTexts=[];distances=null;bossDefeated=false;
  player.x=world.start.x;player.y=world.start.y;player.hp=player.max;player.inv=1;player.stamina=100;player.poison=player.burn=player.poisonTick=player.burnTick=0;
  world.rooms.forEach((r,i)=>{
   let spawn=0;const roster=chapterRosters[d-1];
@@ -379,6 +379,14 @@ function reveal(){const px=Math.floor(player.x/T),py=Math.floor(player.y/T);for(
 function buildPaths(){distances=new Int16Array(W*H).fill(-1);const start=Math.floor(player.y/T)*W+Math.floor(player.x/T),queue=[start];distances[start]=0;for(let i=0;i<queue.length;i++){const k=queue[i];for(const n of [k-1,k+1,k-W,k+W])if(n>=0&&n<W*H&&world.tiles[n]&&distances[n]<0){distances[n]=distances[k]+1;queue.push(n)}}}
 function targetDirection(e){let x=player.x,y=player.y;const k=Math.floor(e.y/T)*W+Math.floor(e.x/T);if(distances&&distances[k]>2){let best=k;for(const n of [k-W,k+W,k-1,k+1])if(distances[n]>=0&&distances[n]<distances[best])best=n;if(best!==k){x=(best%W+.5)*T;y=(Math.floor(best/W)+.5)*T}}return Math.atan2(y-e.y,x-e.x)}
 function particle(x,y,color,n=8){for(let i=0;i<n;i++)effects.push({x,y,vx:random(-85,85),vy:random(-85,85),life:random(.2,.5),color})}
+function scatterDebris(point,color){
+ const dx=point.x-player.x,dy=point.y-player.y,angle=dx||dy?Math.atan2(dy,dx):player.angle||0;
+ for(let i=0;i<10;i++){
+  const direction=angle+(i-4.5)*.15,speed=85+(i%4)*24;
+  debris.push({x:point.x,y:point.y,vx:Math.cos(direction)*speed,vy:Math.sin(direction)*speed,age:0,life:.65+(i%3)*.1,angle:direction,spin:(i%2?1:-1)*(3+i%4),color});
+ }
+ if(debris.length>100)debris.splice(0,debris.length-100);
+}
 function floatText(x,y,text,kind='loot',color){const stack=floatingTexts.filter(f=>f.age<.8&&Math.hypot(f.x-x,f.y-y)<46).length;const item={x,y:y-stack*22,text,kind,age:0,life:1.15};if(color)item.color=color;floatingTexts.push(item);if(floatingTexts.length>24)floatingTexts.shift()}
 function tickFloatingTexts(dt){for(const f of floatingTexts){f.age+=dt;f.y-=14*dt}floatingTexts=floatingTexts.filter(f=>f.age<f.life)}
 const armorSlots=['armor','boots','gloves','helmet'];
@@ -409,9 +417,9 @@ function blocksShot(p){return !p.destroyed&&(!p.open||canStrikeProp(p))}
 function breakProp(p,amount){
  if(amount<=0||!canStrikeProp(p))return;
  particle(p.x,p.y,'#bf8e56');
- if(p.open){p.destroyed=true;particle(p.x,p.y,'#aa8054',14);return}
+ if(p.open){p.destroyed=true;scatterDebris(p,'#aa8054');return}
  p.hp-=amount;
- if(p.hp<=0){p.open=true;p.broken=true;particle(p.x,p.y,p.type==='crate'?'#c79b61':'#9e7146',14);if(p.type==='decor'){loot.push({x:p.x,y:p.y,type:'gold',value:integer(1,2)});world.webs=world.webs.filter(w=>w.decor!==p);log(p.label+' destroyed. A few coins remain.')}else{drops(p);log(p.type==='barrel'?'Barrel broken.':'Crate shattered.')}}}
+ if(p.hp<=0){p.open=true;p.broken=true;scatterDebris(p,p.type==='crate'?'#c79b61':'#9e7146');if(p.type==='decor'){loot.push({x:p.x,y:p.y,type:'gold',value:integer(1,2)});world.webs=world.webs.filter(w=>w.decor!==p);log(p.label+' destroyed. A few coins remain.')}else{drops(p);log(p.type==='barrel'?'Barrel broken.':'Crate shattered.')}}}
 function attack(){
  if(state!=='playing'||player.cool>0)return;
  const w=player.weapon,kind=weaponKind(w);
@@ -548,7 +556,7 @@ function update(dt){
   }
   if(!l.taken&&['gold','potion','manaPotion','food'].includes(l.type)&&distance(l,player)<32){window.DungeonAudio.play(l.type==='gold'?'gold':'bottle');if(l.type==='gold'){player.gold+=l.value;floatText(l.x,l.y-10,'+'+l.value+' GOLD','gold')}else if(l.type==='food'){player.foodArmorTime=30;floatText(l.x,l.y-10,l.food.toUpperCase()+' +15% ARMOR','treasure','#8fdde0');log('A hearty '+l.food+' grants 15% armor for 30 seconds.')}else if(l.type==='manaPotion'){player.manaPotions++;floatText(l.x,l.y-10,'+1 MANA POTION','treasure','#79b9f1')}else{player.potions++;floatText(l.x,l.y-10,'+1 HEALING POTION','heal')}l.taken=true;particle(l.x,l.y,l.type==='gold'?'#edbf72':'#7ae4ba',5)}
  }
- loot=loot.filter(l=>!l.taken);for(const p of effects){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.coin)p.vy+=200*dt}effects=effects.filter(p=>p.life>0);for(const d of deathAnimations)d.age+=dt;deathAnimations=deathAnimations.filter(d=>d.age<d.duration);tickFloatingTexts(dt);updateHUD();
+ loot=loot.filter(l=>!l.taken);for(const p of effects){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.coin)p.vy+=200*dt}effects=effects.filter(p=>p.life>0);for(const p of debris){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.angle+=p.spin*dt}debris=debris.filter(p=>p.age<p.life);for(const d of deathAnimations)d.age+=dt;deathAnimations=deathAnimations.filter(d=>d.age<d.duration);tickFloatingTexts(dt);updateHUD();
  $('prompt').textContent=interactionPrompt(nearby());
 }
 function updateHUD(){$('hp').style.width=player.hp/player.max*100+'%';$('health').textContent=Math.ceil(player.hp)+' / '+player.max;$('stamina').style.width=player.stamina+'%';$('xp').style.width=player.xp/(player.level*65)*100+'%';$('level').textContent=player.level;$('weapon').textContent=player.weapon.name;$('weapon').style.color=player.weapon.color;$('damage').textContent=player.weapon.damage+player.level*2;$('weaponStats').textContent=player.weapon.range+' / '+(player.weapon.cooldown||.36).toFixed(2)+'s';$('armor').style.whiteSpace='pre-line';$('armor').style.fontSize='12px';$('armor').textContent=armorSlots.map(slot=>(slot==='armor'?'Body':slot[0].toUpperCase()+slot.slice(1))+': '+(player[slot]?player[slot].name+' ('+Math.round(player[slot].reduction*100)+'%)':'None')).join('\n');$('armor').style.color='#b9ccce';$('defense').textContent=Math.round(reduction()*100)+'% (gear cap 40%)'+(player.foodArmorTime>0?' · Food '+Math.ceil(player.foodArmorTime)+'s':'');$('gold').textContent=player.gold;$('potions').textContent=player.potions;$('kills').textContent=kills;const b=enemies.find(e=>e.type==='dragon'&&distance(e,player)<600);$('boss').hidden=!b;if(b)$('bosshp').style.width=b.hp/b.max*100+'%'}
@@ -687,6 +695,7 @@ function render(){
  ctx.globalAlpha=player.inv>0&&Math.floor(clock*18)%2===0?.6:1;drawActor(player,true);ctx.globalAlpha=1;
  if(player.swing>0&&!isWand(player.weapon)&&!rangedKinds.includes(weaponKind(player.weapon))){ctx.strokeStyle='#f7ddb3';ctx.lineWidth=5;ctx.beginPath();ctx.arc(player.x,player.y,player.weapon.range-10,player.angle-1.1,player.angle+1.1);ctx.stroke();glow(player.x,player.y,90,'#f4cc6420')}
  for(const p of effects){ctx.globalAlpha=Math.min(1,p.life*3);if(p.coin){circle(p.x,p.y,5,'#a87528');circle(p.x-1,p.y-1,4,p.color);circle(p.x-2,p.y-2,1.3,'#fff0ad')}else circle(p.x,p.y,2,p.color)}ctx.globalAlpha=1;
+ for(const p of debris){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.angle);ctx.globalAlpha=Math.min(1,(p.life-p.age)/.25);ctx.fillStyle=p.color;ctx.fillRect(-6,-2,12,4);ctx.fillStyle='#e2bc82';ctx.fillRect(-5,-2,7,1);ctx.restore()}
  ctx.restore();const g=ctx.createRadialGradient(vw/2,vh/2,80,vw/2,vh/2,Math.max(vw,vh)*.62);g.addColorStop(0,'transparent');g.addColorStop(1,'#02070cb0');ctx.fillStyle=g;ctx.fillRect(0,0,vw,vh);
  mini.fillStyle='#081014';mini.fillRect(0,0,225,174);const sx=225/W,sy=174/H;for(let i=0;i<W*H;i++)if(world.seen[i]&&world.tiles[i]){mini.fillStyle=world.theme.accent;mini.fillRect(i%W*sx,Math.floor(i/W)*sy,sx+.2,sy+.2)}mini.fillStyle=world.theme.accent;mini.fillRect(world.end.x/T*sx-2,world.end.y/T*sy-2,4,4);mini.fillStyle='#ffd38a';mini.beginPath();mini.arc(player.x/T*sx,player.y/T*sy,3,0,TAU);mini.fill();
 }
@@ -767,7 +776,7 @@ function floodBlocked(x,y,r,actor){
 function damageFloodDoor(door,amount){
  const flood=world.flood;if(!flood||flood.draining||amount<=0)return;
  door.hp=Math.max(0,door.hp-amount);particle((door.x1+door.x2)/2,(door.y1+door.y2)/2,'#bca078',5);
- if(!door.hp){flood.draining=true;const point={x:(door.x1+door.x2)/2,y:(door.y1+door.y2)/2};window.DungeonAudio.play('break','',point);window.DungeonAudio.play('floodDrain','',point);log('The door breaks! The other doors open and the water drains.')}
+ if(!door.hp){flood.draining=true;const point={x:(door.x1+door.x2)/2,y:(door.y1+door.y2)/2};scatterDebris(point,'#bca078');window.DungeonAudio.play('break','',point);window.DungeonAudio.play('floodDrain','',point);log('The door breaks! The other doors open and the water drains.')}
 }
 function strikeFloodDoors(range,damage,width=1.2){
  const flood=world?.flood;if(!flood||flood.draining)return;
@@ -2531,7 +2540,7 @@ function damageBoulder(ball,attackType){
  normalizeBoulder(ball);
  const amount=attackType==='melee'?2:1;
  ball.hp-=amount;particle(ball.x,ball.y,'#c4b8a1',8);floatText(ball.x,ball.y-25,'-'+amount,'strike');
- if(ball.hp<=0){world.boulder=null;particle(ball.x,ball.y,'#b3a28b',24);log('The boulder shatters!')}
+ if(ball.hp<=0){world.boulder=null;scatterDebris(ball,'#b3a28b');log('The boulder shatters!')}
 }
 function updateBoulder(dt){
  const ball=world.boulder;if(!ball)return;
@@ -2541,7 +2550,7 @@ function updateBoulder(dt){
  const steps=Math.max(1,Math.ceil(Math.hypot(vx,vy)*dt/8)),step=dt/steps;
  for(let i=0;i<steps;i++){
   const next={x:ball.x+vx*step,y:ball.y+vy*step};
-  if(!pointInRoom(next,room)||!floorAt(next.x,next.y)){world.boulder=null;particle(ball.x,ball.y,'#b3a28b',24);log('The boulder crumbles against the stone.');break}
+  if(!pointInRoom(next,room)||!floorAt(next.x,next.y)){world.boulder=null;scatterDebris(ball,'#b3a28b');log('The boulder crumbles against the stone.');break}
   if(player.inv<=0&&segmentHit(ball,next,player,ball.radius+12)!==null){
    damagePlayer(player.hp*.9/Math.max(.01,1-reduction()));
    floatText(player.x,player.y-28,'BOULDER STRIKE','damage');world.boulder=null;break;
@@ -2791,7 +2800,7 @@ function restoreSavedRun(){
   world=data.world;player=data.player;enemies=data.enemies;props=data.props;loot=data.loot;shots=data.shots;heroShots=data.heroShots;
   for(const actor of [player,...enemies])if(actor.bedbugs>0&&actor.bedbugsDuration===undefined){actor.bedbugs=Math.max(0,actor.bedbugs-20);actor.bedbugsDuration=10}
   if(world.boulder)normalizeBoulder(world.boulder);
-  effects=data.effects;deathAnimations=[];floatingTexts=data.floatingTexts;messages=data.messages;depth=data.depth;kills=data.kills;clock=data.clock;
+  effects=data.effects;debris=[];deathAnimations=[];floatingTexts=data.floatingTexts;messages=data.messages;depth=data.depth;kills=data.kills;clock=data.clock;
   runCycle=data.runCycle;bossDefeated=data.bossDefeated;selectedAmmo=data.selectedAmmo;activeBossName=data.activeBossName;shopFloor=data.shopFloor;
   Object.assign(idleThreat,data.idleThreat);Object.assign(gearPreferences,data.gearPreferences||{});
   const savedKeys=data.keyBindings||{},legacyCycle=savedKeys.scroll&&savedKeys.scroll!=='t'?savedKeys.scroll:savedKeys.ammo&&savedKeys.ammo!=='c'?savedKeys.ammo:'t';

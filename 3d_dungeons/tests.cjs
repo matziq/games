@@ -29,6 +29,28 @@ scripts.forEach(script => vm.runInContext(script, sandbox));
 const run = code => vm.runInContext(code, sandbox);
 let count = 0;
 function check(name, fn) { fn(); count++; console.log('PASS ' + name); }
+check('destruction debris flies away, expires, and leaves object mechanics intact', () => {
+  for(const [type,dx,dy] of [['crate',50,0],['barrel',-50,0],['decor',0,50],['chest',0,-50]]){
+    run(`begin();world.tiles.fill(1);world.traps=[];enemies=[];loot=[];debris=[];var object={x:player.x+${dx},y:player.y+${dy},type:'${type}',label:'Furnishing',hp:1,open:${type==='chest'}};props=[object];breakProp(object,20)`);
+    assert.equal(run("debris.length===10&&debris.every(p=>p.vx*(object.x-player.x)+p.vy*(object.y-player.y)>0)"),true,type);
+    run("var before=debris.map(p=>({x:p.x,y:p.y}));update(.2)");
+    assert.equal(run("debris.every((p,i)=>(p.x-before[i].x)*(object.x-player.x)+(p.y-before[i].y)*(object.y-player.y)>0)"),true,type);
+    run("update(1)");
+    assert.equal(run("debris.length"),0,type);
+  }
+  run("begin();world.traps=[];enemies=[];debris=[];player.angle=0;var centered={x:player.x,y:player.y,type:'crate',hp:1,open:false};breakProp(centered,5)");
+  assert.equal(run("debris.every(p=>p.vx>0)"),true);
+  run("for(let i=0;i<20;i++)scatterDebris(centered,'#ffffff')");
+  assert.equal(run("debris.length"),100);
+  run("saveRun();savedRun=null;restoreSavedRun()");
+  assert.equal(run("debris.length"),0);
+  run("scatterDebris(player,'#ffffff');loadFloor(2,604)");
+  assert.equal(run("debris.length"),0);
+  run("var room=world.rooms[1],floodTrap={x:(room.cx+.5)*T,y:(room.cy+.5)*T,room:1,kind:'flood',revealed:false,triggered:false};player.x=floodTrap.x;player.y=floodTrap.y;triggerTrap(floodTrap);var floodDoor=world.flood.doors[0];debris=[];damageFloodDoor(floodDoor,9999)");
+  assert.equal(run("world.flood.draining&&debris.length===10"),true);
+  run("world.boulder={x:player.x+40,y:player.y,max:10,hp:1,room:1};debris=[];damageBoulder(world.boulder,'ranged')");
+  assert.equal(run("world.boulder===null&&debris.length===10&&debris.every(p=>p.vx>0)"),true);
+});
 check('touch control preference persists independently of the saved run', () => {
   run("$('touchMode').value='on';$('touchMode').onchange()");
   assert.equal(run("window.localStorage.getItem(touchModeKey)"),'on');
