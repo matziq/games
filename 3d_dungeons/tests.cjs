@@ -16,7 +16,7 @@ function element() {
 const sandbox = { console, Uint8Array, Int16Array, Uint32Array, Math, URLSearchParams, structuredClone,
   crypto: webcrypto, location: { search: '?test' }, requestAnimationFrame() {}, setTimeout() { return 1; }, clearTimeout() {},
   ResizeObserver: class { observe() {} }, Image: class { complete = true; naturalWidth = 120; },
-  document: { body: element(), getElementById(id) { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); },
+  document: { body: element(), documentElement: element(), getElementById(id) { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); },
     createElement: element, querySelector: element, addEventListener() {} },
   window: { addEventListener() {}, localStorage: {
     data: new Map(), getItem(key) { return this.data.get(key) ?? null; },
@@ -29,6 +29,13 @@ scripts.forEach(script => vm.runInContext(script, sandbox));
 const run = code => vm.runInContext(code, sandbox);
 let count = 0;
 function check(name, fn) { fn(); count++; console.log('PASS ' + name); }
+check('touch control preference persists independently of the saved run', () => {
+  run("$('touchMode').value='on';$('touchMode').onchange()");
+  assert.equal(run("window.localStorage.getItem(touchModeKey)"),'on');
+  run("begin();saveRun();$('touchMode').value='auto';$('touchMode').onchange();savedRun=null;restoreSavedRun()");
+  assert.equal(run("$('touchMode').value"),'auto');
+  assert.equal(run("window.localStorage.getItem(touchModeKey)"),'auto');
+});
 check('deaths animate once without retaining combatants or resurrecting on resume', () => {
   for(const type of ['skeleton','bone_archer','cave_spider','slime','wolf','bog_wraith']){
     run(`begin();world.tiles.fill(1);world.merchant=null;world.traps=[];props=[];enemies=[];loot=[];var victim=makeEnemy('${type}',{x:player.x+40,y:player.y});victim.hp=1;enemies=[victim];var initialKills=kills;hurtEnemy(victim,20);var afterKill=kills;hurtEnemy(victim,20)`);

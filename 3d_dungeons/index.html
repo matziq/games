@@ -1645,7 +1645,7 @@ function lootLifetime(item){return item.weaponSwitchDrop?10:30}
 function lootVisible(item){const blinkAt=lootLifetime(item)-5;return (item.age||0)<blinkAt||Math.floor(((item.age||0)-blinkAt)*5)%2===0}
 const gearPreferences={enabled:true,prefer:'ranged'};
 document.querySelector('aside').insertAdjacentHTML('afterbegin','<section class="panel" aria-label="Automatic equipment"><div class="label">Automatic equipment</div><p><button id="autoEquip" type="button" aria-pressed="true">Auto-equip: On</button></p><p><button id="preferWeapon" type="button">Prefer: Ranged</button></p><p style="font-size:12px">Upgrades fly from 3.75 tiles away. Ranged includes wands; Magic equips a first wand, then stronger wands. Settings are saved with your run.</p></section>');
-document.querySelector('aside').insertAdjacentHTML('afterbegin','<section class="panel" aria-label="Game settings"><div class="label">Game settings</div><label>Difficulty <select id="difficulty"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select></label><p>Hard has more, faster monsters and fewer ordinary drops. New enemy counts apply on the next floor.</p><div id="bindingSettings"></div><p id="bindingError" role="status"></p></section>');
+document.querySelector('aside').insertAdjacentHTML('afterbegin','<section class="panel" aria-label="Game settings"><div class="label">Game settings</div><label>Difficulty <select id="difficulty"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select></label><p>Hard has more, faster monsters and fewer ordinary drops. New enemy counts apply on the next floor.</p><label for="touchMode">Touch controls</label> <select id="touchMode"><option value="auto">Automatic</option><option value="on">On</option></select><p id="touchModeStatus" role="status"></p><div id="bindingSettings"></div><p id="bindingError" role="status"></p></section>');
 const bindingInputs={};
 function refreshKeyHints(){
  $('healHint').textContent=keyBindings.potion.toUpperCase()+' HEAL';
@@ -2067,6 +2067,21 @@ let movePointer=null,attackPointer=null,feedbackTimer=0;
 function stopMovement(){for(const k of touchDirections)keys.delete(k);movePointer=null;moveKnob.style.transform='';}
 function resetTouch(){stopMovement();keys.delete(' ');attackPointer=null;$('touchAttack').classList.remove('pressed')}
 releaseTouchControls=resetTouch;
+const touchModeKey='emberkeep-touch-controls';
+function applyTouchMode(mode){
+ const enabled=mode==='on';
+ document.documentElement.classList.toggle('touch-controls-on',enabled);
+ $('touchMode').value=enabled?'on':'auto';
+ resetTouch();
+}
+try{applyTouchMode(window.localStorage.getItem(touchModeKey)==='on'?'on':'auto')}
+catch(error){applyTouchMode('auto');$('touchModeStatus').textContent='Touch control preference could not be loaded on this device.';console.error('Could not load touch control preference',error)}
+$('touchMode').onchange=()=>{
+ const mode=$('touchMode').value==='on'?'on':'auto';
+ applyTouchMode(mode);
+ try{window.localStorage.setItem(touchModeKey,mode);$('touchModeStatus').textContent=''}
+ catch(error){$('touchModeStatus').textContent='Touch control preference could not be saved on this device.';console.error('Could not save touch control preference',error)}
+};
 function touchFeedback(text){$('touchFeedback').textContent=text;clearTimeout(feedbackTimer);feedbackTimer=setTimeout(()=>$('touchFeedback').textContent='',1200)}
 function steer(e){
  if(state!=='playing')return;
@@ -2839,6 +2854,8 @@ document.querySelector('.intro .controls').insertAdjacentHTML('beforeend','<br>R
 #extraControls>summary{display:none}
 #extraControls .extra-content{display:flex;align-items:center;gap:8px}
 #extraControls #art{display:inline-flex}
+#touchMode{min-height:44px;max-width:100%;font:inherit}
+#touchModeStatus:not(:empty){color:#ffb8a6;font-size:12px}
 #guideDialog{overflow:auto}
 #guideDialog h2{font:24px Georgia,serif;color:#edbf72}
 #guideDialog h3{font:17px Georgia,serif;color:#edbf72;margin:18px 0 6px}
@@ -2954,6 +2971,27 @@ body>main{height:calc(100vh - 96px);height:calc(100dvh - 96px);min-height:0}
 .native-android #return-menu-link{display:none}
 @media(pointer:coarse),(max-width:1000px){.viewport:has(#manaDisplay:not([hidden])) #scrollPanel{top:124px}}
 @media(max-height:500px) and (pointer:coarse){.viewport:has(#manaDisplay:not([hidden])) #scrollPanel{top:105px}}
+@media(min-width:1001px){
+ .touch-controls-on body{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+ .touch-controls-on body>header{height:auto;min-height:62px;padding:8px 16px;flex-shrink:0;flex-wrap:nowrap}
+ .touch-controls-on main{display:grid;grid-template-columns:minmax(0,1fr) 265px;position:relative;flex:1;min-height:0;height:auto}
+ .touch-controls-on .viewport{height:100%;width:100%;min-width:0}
+ .touch-controls-on aside,.touch-controls-on aside.inventory-open{display:block;position:static;width:auto;z-index:auto;padding:22px 19px;box-shadow:none;border-left:1px solid var(--line);overflow:auto}
+ .touch-controls-on #map{width:225px;height:174px}
+ .touch-controls-on #inventoryToggle,.touch-controls-on #closeInventory{display:none}
+ .touch-controls-on footer{display:none}
+ .touch-controls-on .touch-controls{display:flex;position:absolute;bottom:10px;left:10px;right:10px;justify-content:space-between;align-items:end;pointer-events:none;z-index:3;user-select:none}
+ .touch-controls-on #movePad{width:116px;height:116px;border:2px solid #93bab799;border-radius:50%;background:#172b37a8;position:relative;touch-action:none;pointer-events:auto}
+ .touch-controls-on #movePad::before{content:'MOVE';position:absolute;top:8px;width:100%;text-align:center;font-size:9px;color:#c8d9d6;letter-spacing:2px}
+ .touch-controls-on #moveKnob{position:absolute;width:44px;height:44px;left:50%;top:50%;margin:-22px 0 0 -22px;border-radius:50%;border:2px solid #edbf72;background:#536762cc;pointer-events:none}
+ .touch-controls-on .touch-actions{display:grid;grid-template-columns:repeat(3,62px);grid-template-areas:"attack use dodge" "attack heal mana";gap:6px;pointer-events:auto}
+ .touch-controls-on .touch-actions button{min-width:48px;min-height:50px;padding:6px;font-size:12px;touch-action:none;background:#20343ce8}
+ .touch-controls-on #touchAttack{grid-area:attack;min-height:106px;background:#765334e8;color:#ffe3ad;font-weight:700}
+ .touch-controls-on #touchInteract{grid-area:use}.touch-controls-on #touchDodge{grid-area:dodge}.touch-controls-on #touchHeal{grid-area:heal}.touch-controls-on #touchMana{grid-area:mana}
+ .touch-controls-on .touch-actions button.pressed{background:#b88950;box-shadow:0 0 18px #edbf7270}
+ .touch-controls-on #touchFeedback{position:absolute;top:-20px;right:0;color:#ffe3ad;font-size:11px;text-shadow:0 2px 4px #000}
+ .touch-controls-on .prompt{bottom:140px}.touch-controls-on #audioStatus{bottom:130px}.touch-controls-on .boss{bottom:160px}
+}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 </style>
 <script id="accessible-mobile-ui">
@@ -2969,7 +3007,7 @@ introControls.innerHTML=`
  <div class="guide-topics">
   <details><summary>Combat, equipment and magic</summary><p>Wands channel elemental cones using mana, which slowly regenerates. Press Y or tap Mana for a mana potion. Scrolls cast instantly once; rare spellbooks cast stronger spells five times without using mana. Use / Equip toggles torches; ranged Light, Fire and Fireball magic lights them, and Cold spells extinguish them.</p></details>
   <details><summary>Rooms, traps and bosses</summary><p>Search torchlit passages for hidden glints, disarm traps, break containers and watch for enemy attack warnings. Every eighth-floor boss seals all routes down until defeated; victory opens the stairway.</p></details>
-  <details><summary>Settings, shops and saved runs</summary><p>Change difficulty, healing and cycle keys, audio, and auto-equipment preferences. Merchants offer a safe place to trade. Runs save locally and do not sync across devices or browser profiles.</p></details>
+  <details><summary>Settings, shops and saved runs</summary><p>Change difficulty, healing and cycle keys, audio, and auto-equipment preferences. Set Touch controls to On in Game settings to show them in the desktop layout. Merchants offer a safe place to trade. Runs save locally and do not sync across devices or browser profiles.</p></details>
  </div>
  <details id="completeGuide"><summary>Complete adventurer's guide</summary><div class="guide-copy"></div></details>`;
 introControls.querySelector('.guide-copy').innerHTML=completeGuideMarkup;
