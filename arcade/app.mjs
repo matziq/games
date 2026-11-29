@@ -37,7 +37,7 @@ function display(){
   $("start").disabled=state.phase==="running"||state.phase==="lost";$("start").textContent=state.phase==="paused"?"Resume":state.phase==="ready"&&state.score?"Continue":"Start";
   $("pause").disabled=state.phase!=="running";$("mute").textContent=muted?"Unmute":"Mute";$("mute").setAttribute("aria-pressed",String(muted));
   const msg={ready:state.score?"Ready for the next turn. Press Continue.":"Press Start to play.",paused:"Paused. Your progress is saved.",lost:"Game over! Choose New game to play again.",running:""};
-  $("overlay").hidden=state.phase==="running";$("message").textContent=msg[state.phase];$("status").textContent=state.phase==="running"?(kind==="breakout"&&state.laserTime>0?`Lasers active: ${Math.ceil(state.laserTime)} seconds. Press Fire or Space.`:"Playing."):msg[state.phase];
+  $("overlay").hidden=state.phase==="running";$("message").textContent=msg[state.phase];$("status").textContent=state.phase==="running"?(kind==="breakout"&&state.laserTime>0?`Lasers active: ${Math.ceil(state.laserTime)} seconds. Click the playfield, or press Fire or Space.`:"Playing."):msg[state.phase];
 }
 function start(){if(!["ready","paused"].includes(state.phase))return;state.phase="running";last=0;acc=0;activateAudio();save();display();canvas.focus({preventScroll:true});}
 function pause(){if(state.phase!=="running")return;state.phase="paused";held.clear();last=0;acc=0;save();display();}
@@ -52,8 +52,17 @@ function holdButton(id,action){
   el.addEventListener("click",e=>{if(e.detail===0&&action==="fire"){activateAudio().then(shot);}});
 }
 holdButton("left","left");holdButton("right","right");holdButton("fire","fire");
-canvas.addEventListener("pointerdown",e=>{if(state.phase!=="running")return;canvas.setPointerCapture(e.pointerId);aim(state,(e.clientX-canvas.getBoundingClientRect().left)/canvas.getBoundingClientRect().width*W);});
-canvas.addEventListener("pointermove",e=>{if(canvas.hasPointerCapture(e.pointerId)&&state.phase==="running")aim(state,(e.clientX-canvas.getBoundingClientRect().left)/canvas.getBoundingClientRect().width*W);});
+canvas.addEventListener("pointerdown",e=>{
+  if(state.phase!=="running")return;
+  canvas.setPointerCapture(e.pointerId);
+  aim(state,(e.clientX-canvas.getBoundingClientRect().left)/canvas.getBoundingClientRect().width*W);
+  if(e.pointerType==="mouse"&&e.button===0){held.add("mouse-fire");activateAudio();shot();}
+});
+canvas.addEventListener("pointermove",e=>{
+  if(e.pointerType==="mouse"&&!(e.buttons&1))held.delete("mouse-fire");
+  if(canvas.hasPointerCapture(e.pointerId)&&state.phase==="running")aim(state,(e.clientX-canvas.getBoundingClientRect().left)/canvas.getBoundingClientRect().width*W);
+});
+for(const name of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(name,e=>{if(e.pointerType==="mouse")held.delete("mouse-fire");});
 window.addEventListener("keydown",e=>{
   if(e.target.closest("button,a,input,select,textarea"))return;
   const map={ArrowLeft:"left",KeyA:"left",ArrowRight:"right",KeyD:"right",Space:"fire"};
@@ -89,7 +98,7 @@ function loop(time){
   if(state.phase==="running"){
     acc+=dt;
     while(acc>=STEP&&state.phase==="running"){
-      if(held.has("left"))move(state,-1);if(held.has("right"))move(state,1);if(held.has("fire"))shot();
+      if(held.has("left"))move(state,-1);if(held.has("right"))move(state,1);if(held.has("fire")||held.has("mouse-fire"))shot();
       const events=advance(state);for(const e of events){if(e.type==="destroy")burst(e);sound(e.type);}
       acc-=STEP;ticks++;
       if(events.some(e=>["destroy","level","life","powerup"].includes(e.type))||ticks>=60){ticks=0;save();display();}
