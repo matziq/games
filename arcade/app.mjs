@@ -21,7 +21,7 @@ async function activateAudio(){
 function sound(type){
   if(muted||!audio||audio.state!=="running")return;
   const osc=audio.createOscillator(),gain=audio.createGain(),now=audio.currentTime;
-  const [a,b,d]=type==="destroy"?[650,90,.16]:type==="fire"?[950,330,.09]:type==="life"?[250,65,.25]:[420,260,.07];
+  const [a,b,d]=type==="destroy"?[650,90,.16]:type==="powerup"?[300,900,.2]:type==="fire"?[950,330,.09]:type==="life"?[250,65,.25]:[420,260,.07];
   osc.type=type==="destroy"?"sawtooth":"square";osc.frequency.setValueAtTime(a,now);osc.frequency.exponentialRampToValueAtTime(b,now+d);
   gain.gain.setValueAtTime(.035,now);gain.gain.exponentialRampToValueAtTime(.0001,now+d);
   osc.connect(gain);gain.connect(audio.destination);osc.start(now);osc.stop(now+d+.01);
@@ -37,7 +37,7 @@ function display(){
   $("start").disabled=state.phase==="running"||state.phase==="lost";$("start").textContent=state.phase==="paused"?"Resume":state.phase==="ready"&&state.score?"Continue":"Start";
   $("pause").disabled=state.phase!=="running";$("mute").textContent=muted?"Unmute":"Mute";$("mute").setAttribute("aria-pressed",String(muted));
   const msg={ready:state.score?"Ready for the next turn. Press Continue.":"Press Start to play.",paused:"Paused. Your progress is saved.",lost:"Game over! Choose New game to play again.",running:""};
-  $("overlay").hidden=state.phase==="running";$("message").textContent=msg[state.phase];$("status").textContent=state.phase==="running"?"Playing.":msg[state.phase];
+  $("overlay").hidden=state.phase==="running";$("message").textContent=msg[state.phase];$("status").textContent=state.phase==="running"?(kind==="breakout"&&state.laserTime>0?`Lasers active: ${Math.ceil(state.laserTime)} seconds. Press Fire or Space.`:"Playing."):msg[state.phase];
 }
 function start(){if(!["ready","paused"].includes(state.phase))return;state.phase="running";last=0;acc=0;activateAudio();save();display();canvas.focus({preventScroll:true});}
 function pause(){if(state.phase!=="running")return;state.phase="paused";held.clear();last=0;acc=0;save();display();}
@@ -72,10 +72,14 @@ function draw(){
   if(kind==="breakout"){
     for(const b of state.bricks){ctx.fillStyle=colors[b.color%colors.length];ctx.fillRect(b.x,b.y,b.w,b.h);ctx.fillStyle="#ffffff55";ctx.fillRect(b.x+3,b.y+2,b.w-6,3);}
     ctx.fillStyle="#8cebd8";ctx.fillRect(state.paddle-43,555,86,11);ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(state.ball.x,state.ball.y,7,0,Math.PI*2);ctx.fill();
+    for(const p of state.powerups){ctx.fillStyle=p.type==="laser"?"#fff07e":"#ff8bc7";ctx.fillRect(p.x-10,p.y-8,20,16);ctx.fillStyle="#081427";ctx.font="bold 13px sans-serif";ctx.fillText(p.type==="laser"?"L":"+",p.x-4,p.y+5);}
+    ctx.fillStyle="#ff8bc7";for(const laser of state.lasers)ctx.fillRect(laser.x-2,laser.y,4,12);
+    if(state.laserTime>0){ctx.fillStyle="#ff8bc7";ctx.fillRect(state.paddle-39,550,7,6);ctx.fillRect(state.paddle+32,550,7,6);}
   }else{
     for(const a of state.aliens){ctx.fillStyle=colors[a.color%colors.length];ctx.fillRect(a.x+4,a.y+3,a.w-8,a.h-5);ctx.fillRect(a.x,a.y+9,a.w,7);ctx.fillStyle="#071023";ctx.fillRect(a.x+8,a.y+8,4,4);ctx.fillRect(a.x+18,a.y+8,4,4);}
     ctx.fillStyle="#8cebd8";ctx.beginPath();ctx.moveTo(state.ship,532);ctx.lineTo(state.ship+25,558);ctx.lineTo(state.ship-25,558);ctx.closePath();ctx.fill();
     for(const b of state.bullets){ctx.fillStyle=b.vy<0?"#fff59d":"#ff8b9b";ctx.fillRect(b.x,b.y,b.w,b.h);}
+    if(state.ufo){ctx.fillStyle="#ff8bc7";ctx.fillRect(state.ufo.x+8,state.ufo.y,26,6);ctx.fillRect(state.ufo.x,state.ufo.y+6,42,8);ctx.fillStyle="#fff07e";ctx.fillRect(state.ufo.x+10,state.ufo.y+8,4,3);ctx.fillRect(state.ufo.x+28,state.ufo.y+8,4,3);}
   }
   for(const p of particles){ctx.fillStyle=p.color;ctx.globalAlpha=Math.min(1,p.life*2);ctx.fillRect(p.x,p.y,p.size,p.size);}ctx.globalAlpha=1;
 }
@@ -88,7 +92,7 @@ function loop(time){
       if(held.has("left"))move(state,-1);if(held.has("right"))move(state,1);if(held.has("fire"))shot();
       const events=advance(state);for(const e of events){if(e.type==="destroy")burst(e);sound(e.type);}
       acc-=STEP;ticks++;
-      if(events.some(e=>["destroy","level","life"].includes(e.type))||ticks>=60){ticks=0;save();display();}
+      if(events.some(e=>["destroy","level","life","powerup"].includes(e.type))||ticks>=60){ticks=0;save();display();}
     }
   }
   draw();requestAnimationFrame(loop);

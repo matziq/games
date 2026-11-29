@@ -29,3 +29,30 @@ test("fire cooldown, movement bounds and saved running states",()=>{
     assert.equal(validGame(resumed,kind),true);assert.throws(()=>restoreGame({...s,lives:999},kind));
   }
 });
+test("higher bricks accelerate the ball and paddle preserves its speed",()=>{
+  const speedAfter=row=>{const s=newGame("breakout");s.phase="running";const b=s.bricks[row*10];s.ball={x:b.x+10,y:b.y+b.h+8,vx:0,vy:-240};advance(s);return s;};
+  const low=speedAfter(4),high=speedAfter(0);
+  assert.ok(Math.hypot(high.ball.vx,high.ball.vy)>Math.hypot(low.ball.vx,low.ball.vy));
+  const before=Math.hypot(high.ball.vx,high.ball.vy);high.ball.x=high.paddle;high.ball.y=547;high.ball.vy=Math.abs(high.ball.vy);advance(high);assert.ok(Math.abs(Math.hypot(high.ball.vx,high.ball.vy)-before)<.01);
+});
+test("dropped powerup is caught and lasers destroy bricks",()=>{
+  const original=Math.random;Math.random=()=>0;
+  try{
+    const s=newGame("breakout");s.phase="running";const b=s.bricks[0];s.ball={x:b.x+10,y:b.y+b.h+8,vx:0,vy:-240};advance(s);
+    assert.equal(s.powerups.length,1);s.powerups[0].x=s.paddle;s.powerups[0].y=545;assert.ok(advance(s).some(e=>e.type==="powerup"));assert.ok(s.laserTime>14);assert.ok(fire(s));
+    const target=s.bricks[1];s.ball.vx=0;s.ball.vy=-240;s.lasers=[{x:target.x+5,y:target.y+target.h+2}];const score=s.score;assert.ok(advance(s).some(e=>e.type==="destroy"));assert.equal(s.score,score+10);assert.ok(Math.hypot(s.ball.vx,s.ball.vy)>=439);
+    const restored=restoreGame(s,"breakout");assert.equal(restored.laserTime,s.laserTime);assert.deepEqual(restored.lasers,s.lasers);
+    s.lives=2;s.powerups=[{x:s.paddle,y:545,type:"life"}];advance(s);assert.equal(s.lives,3);
+  }finally{Math.random=original;}
+});
+test("UFO crosses the sky, pays bonus, and last alien cruises faster",()=>{
+  const s=newGame("invaders");s.phase="running";s.ufoDelay=0;advance(s);assert.ok(s.ufo);const prior=s.ufo.x;advance(s);assert.notEqual(s.ufo.x,prior);
+  s.ufo={x:200,y:20,vx:110};s.bullets=[{x:205,y:25,w:4,h:12,vy:-410}];assert.ok(advance(s).some(e=>e.type==="destroy"));assert.equal(s.score,200);assert.equal(s.ufo,null);
+  const full=newGame("invaders"),last=newGame("invaders");full.phase=last.phase="running";last.aliens=[last.aliens[0]];
+  const f=full.aliens[0].x,l=last.aliens[0].x;advance(full);advance(last);assert.ok(last.aliens[0].x-l>(full.aliens[0].x-f)*5);
+});
+test("old arcade saves migrate without losing progress",()=>{
+  const b=newGame("breakout");b.score=300;delete b.powerups;delete b.laserTime;delete b.laserDelay;delete b.lasers;
+  const restored=restoreGame(b,"breakout");assert.equal(restored.score,300);assert.deepEqual(restored.powerups,[]);assert.equal(restored.laserTime,0);
+  const i=newGame("invaders");i.score=200;delete i.ufo;delete i.ufoDelay;const r=restoreGame(i,"invaders");assert.equal(r.score,200);assert.equal(r.ufo,null);assert.equal(r.ufoDelay,12);
+});
