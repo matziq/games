@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Fun &amp; Games</title>
-    <meta name="description" content="Fun browser games, playful experiments, and creative apps by matziq." />
+    <meta name="description" content="Explore board, arcade, puzzle, trivia, travel, and adventure games, plus creative simulations." />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#0b1022" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -182,7 +182,7 @@
             gap: 12px;
         }
 
-        .name h2 {
+        .name h4 {
             margin: 0;
             font-size: 18px;
             letter-spacing: -0.2px;
@@ -236,7 +236,44 @@
             color: rgba(255, 255, 255, .85);
         }
 
-        /* Section dividers between Apps / Games */
+        .games-heading {
+            grid-column: 1 / -1;
+            margin: 0;
+            font-size: clamp(24px, 3vw, 32px);
+        }
+
+        .category-nav {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin: 20px 0 0;
+        }
+
+        .category-nav a, .classic-link {
+            display: inline-flex;
+            align-items: center;
+            min-height: 44px;
+            padding: 8px 14px;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            color: #b8eaff;
+            background: rgba(255, 255, 255, .05);
+            font-weight: 700;
+            font-size: 13px;
+            text-decoration: none;
+        }
+
+        .category-nav a:hover, .classic-link:hover {
+            border-color: #75e6ff;
+            background: var(--card2);
+        }
+
+        .category-nav a:focus-visible, .classic-link:focus-visible, .card:focus-visible {
+            outline: 3px solid #75e6ff;
+            outline-offset: 3px;
+        }
+
+        /* Category dividers */
         .section-title {
             grid-column: span 12;
             display: flex;
@@ -269,8 +306,8 @@
         @media (prefers-reduced-motion: no-preference) {
             .float {
                 position: absolute;
-                right: -80px;
-                top: -70px;
+                right: 10px;
+                top: 0;
                 width: 220px;
                 height: 220px;
                 border-radius: 999px;
@@ -369,56 +406,81 @@
             <h1>Fun &amp; Games</h1>
             <p class="sub">
                 A landing pad for browser games, playful experiments, and interactive challenges.
-                Pick a card and start playing.
+                Choose a category, pick a game, and start playing.
             </p>
         </header>
 
-        <section class="grid" aria-label="Games">
-            <h2 class="section-title">Road Games</h2>
+        <nav class="category-nav" aria-label="Game categories">
+            <a href="#board-games">Board</a><a href="#arcade-games">Arcade</a><a href="#puzzle-games">Puzzle &amp; Physics</a><a href="#trivia-games">Trivia &amp; Guessing</a><a href="#travel-games">Travel</a><a href="#adventure-games">Adventure</a><a href="#simulations">Simulations &amp; Creative</a>
+        </nav>
 
-            <a class="card" href="./road_games/">
-                <div class="icon" style="--c1:#80ebd7;--c2:#ffd86d" aria-hidden="true">RG</div>
-                <div class="meta"><div class="name"><h2>Road Games</h2><span class="pill">Collection</span></div><p class="desc">Choose from eleven travel games and switch between them in one place.</p></div>
+        <main class="grid" aria-labelledby="games-heading">
+            <h2 class="games-heading" id="games-heading">Games</h2>
+
+            <h3 class="section-title" id="board-games">Board Games</h3>
+
+            <a class="card" href="./road_games/tic-tac-toe.html">
+                <div class="icon" aria-hidden="true">XO</div>
+                <div class="meta"><div class="name"><h4>Tic-Tac-Toe</h4><span class="pill">Game</span></div><p class="desc">Take turns playing the classic three-in-a-row game.</p></div>
             </a>
 
-            <h2 class="section-title">Games</h2>
+            <a class="card" href="./road_games/checkers.html">
+                <div class="icon" aria-hidden="true">CK</div>
+                <div class="meta"><div class="name"><h4>Checkers</h4><span class="pill">Game</span></div><p class="desc">Jump and capture your way across the board.</p></div>
+            </a>
+
+            <a class="card" href="./road_games/chess.html">
+                <div class="icon" aria-hidden="true">CH</div>
+                <div class="meta"><div class="name"><h4>Chess</h4><span class="pill">Game</span></div><p class="desc">Play a two-player game of chess.</p></div>
+            </a>
+
+            <h3 class="section-title" id="arcade-games">Arcade Games</h3>
+
+            <a class="card" href="./arcade/breakout.html">
+                <div class="icon" aria-hidden="true">BB</div>
+                <div class="meta"><div class="name"><h4>Brick Burst</h4><span class="pill">Arcade</span></div><p class="desc">Bounce through colorful bricks in a shower of fragments.</p></div>
+            </a>
+
+            <a class="card" href="./arcade/invaders.html">
+                <div class="icon" aria-hidden="true">OD</div>
+                <div class="meta"><div class="name"><h4>Orbit Defenders</h4><span class="pill">Arcade</span></div><p class="desc">Defend the horizon against waves of alien invaders.</p></div>
+            </a>
 
             <a class="card" href="./arcade/maze.html">
                 <div class="icon" style="--c1:#ff83c2;--c2:#8cebd8" aria-hidden="true">NL</div>
-                <div class="meta"><div class="name"><h2>Neon Labyrinth</h2><span class="pill">Arcade</span></div><p class="desc">Collect sparks and outsmart sentries in a neon maze chase.</p></div>
-            </a>
-            <a class="card" href="./arcade/breakout.html">
-                <div class="icon" aria-hidden="true">BB</div>
-                <div class="meta"><div class="name"><h2>Brick Burst</h2><span class="pill">Arcade</span></div><p class="desc">Bounce through colorful bricks in a shower of fragments.</p></div>
-            </a>
-            <a class="card" href="./arcade/invaders.html">
-                <div class="icon" aria-hidden="true">OD</div>
-                <div class="meta"><div class="name"><h2>Orbit Defenders</h2><span class="pill">Arcade</span></div><p class="desc">Defend the horizon against waves of alien invaders.</p></div>
+                <div class="meta"><div class="name"><h4>Neon Labyrinth</h4><span class="pill">Arcade</span></div><p class="desc">Collect sparks and outsmart sentries in a neon maze chase.</p></div>
             </a>
 
-            <a class="card" href="./3d_dungeons/">
-                <div class="icon" style="--c1:#edbf72;--c2:#984b36" aria-hidden="true">
-                    <svg viewBox="0 0 24 24"><path class="grad" stroke="var(--c1)" d="M5 19L19 5M14 5h5v5M5 14l5 5M7 17l-3 3" /></svg>
-                </div>
-                <div class="meta"><div class="name"><h2>Emberkeep</h2><span class="pill">Action RPG</span></div><p class="desc">Procedural medieval dungeons, treasure, better steel, and the dragon of the Ashen Crown.</p></div>
+            <a class="card" href="./starline_sprint/">
+                <div class="icon" aria-hidden="true">SS</div>
+                <div class="meta"><div class="name"><h4>Starline Sprint</h4><span class="pill">Game</span></div><p class="desc">Jump, dodge, and race through a retro arcade runner.</p></div>
             </a>
 
-            <a class="card" href="./Aztec/" target="_self" rel="noopener">
-                <div class="icon iaztec" aria-hidden="true">
+            <a class="card" href="./blood_joust/blood_joust.html" target="_self" rel="noopener">
+                <div class="icon" style="--c1:#c0392b;--c2:#600" aria-hidden="true">
                     <svg viewBox="0 0 24 24">
-                        <path fill="none" stroke="#ec62dc" stroke-width="2"
-                            d="M2 4h20M2 12h7m6 0h7M2 20h20M7 4l8 8m-6 8 8-8" />
-                        <path fill="#76e890" d="M11 5h3v3h-3zM10 8h5v2h-5z" />
+                        <defs>
+                            <linearGradient id="gbjoust" x1="0" y1="0" x2="1" y2="1">
+                                <stop offset="0" stop-color="#c0392b" />
+                                <stop offset="1" stop-color="#600" />
+                            </linearGradient>
+                        </defs>
+                        <path class="grad" stroke="url(#gbjoust)" d="M6 14l6-8 6 8" />
+                        <path class="grad" stroke="url(#gbjoust)" d="M4 16l8-4 8 4" />
+                        <path class="grad" stroke="url(#gbjoust)" d="M12 6V3" />
+                        <path class="grad" stroke="url(#gbjoust)" d="M9 18h6" />
                     </svg>
                 </div>
                 <div class="meta">
                     <div class="name">
-                        <h2>Aztec: The jade expedition</h2>
-                        <span class="pill">Adventure</span>
+                        <h4>Blood Joust</h4>
+                        <span class="pill">Arcade</span>
                     </div>
-                    <p class="desc">Search a 64-room tomb, recover the jade idol, and find your way out. An original tribute to the 1982 adventure.</p>
+                    <p class="desc">Ride demonic war-birds and joust enemies in a lava-filled arena. Height wins.</p>
                 </div>
             </a>
+
+            <h3 class="section-title" id="puzzle-games">Puzzle &amp; Physics Games</h3>
 
             <a class="card" href="./2048/2048.html" target="_self" rel="noopener">
                 <div class="icon i2048" aria-hidden="true">
@@ -436,108 +498,10 @@
                 </div>
                 <div class="meta">
                     <div class="name">
-                        <h2>2048</h2>
+                        <h4>2048</h4>
                         <span class="pill">Puzzle</span>
                     </div>
                     <p class="desc">Slide tiles, merge numbers, and try to reach 2048.</p>
-                </div>
-            </a>
-
-            <a class="card" href="./bee/bee.html" target="_self" rel="noopener">
-                <div class="icon ibee" aria-hidden="true">
-                    <svg viewBox="0 0 24 24">
-                        <defs>
-                            <linearGradient id="gbee" x1="0" y1="0" x2="1" y2="1">
-                                <stop offset="0" stop-color="var(--c1)" />
-                                <stop offset="1" stop-color="var(--c2)" />
-                            </linearGradient>
-                        </defs>
-                        <path class="grad" stroke="url(#gbee)" d="M8 12c0-3 2-5 4-5s4 2 4 5-2 5-4 5-4-2-4-5z" />
-                        <path class="grad" stroke="url(#gbee)" d="M10 10h4" />
-                        <path class="grad" stroke="url(#gbee)" d="M10 12h4" />
-                        <path class="grad" stroke="url(#gbee)" d="M10 14h4" />
-                        <path class="grad" stroke="url(#gbee)" d="M12 7c-1.5-2-3.5-2-5 0" />
-                        <path class="grad" stroke="url(#gbee)" d="M12 7c1.5-2 3.5-2 5 0" />
-                    </svg>
-                </div>
-                <div class="meta">
-                    <div class="name">
-                        <h2>Bee</h2>
-                        <span class="pill">Simulation</span>
-                    </div>
-                    <p class="desc">Buzz around, manage bees, and enjoy the swarmy chaos.</p>
-                </div>
-            </a>
-
-            <a class="card" href="./geodes/geodes.html" target="_self" rel="noopener">
-                <div class="icon igeo" aria-hidden="true">
-                    <svg viewBox="0 0 24 24">
-                        <defs>
-                            <linearGradient id="ggeo" x1="0" y1="0" x2="1" y2="1">
-                                <stop offset="0" stop-color="var(--c1)" />
-                                <stop offset="1" stop-color="var(--c2)" />
-                            </linearGradient>
-                        </defs>
-                        <path class="grad" stroke="url(#ggeo)" d="M12 3l7 6-3 11H8L5 9l7-6z" />
-                        <path class="grad" stroke="url(#ggeo)" d="M9.5 12.5l2.5 2.5 2.5-2.5-2.5-2.5-2.5 2.5z" />
-                    </svg>
-                </div>
-                <div class="meta">
-                    <div class="name">
-                        <h2>Geodes</h2>
-                        <span class="pill">Clicker</span>
-                    </div>
-                    <p class="desc">Crack geodes, dodge chaos, and collect shiny gems.</p>
-                </div>
-            </a>
-
-            <a class="card" href="./real_or_ai/real_or_ai.html" target="_self" rel="noopener">
-                <div class="icon irai" aria-hidden="true">
-                    <svg viewBox="0 0 24 24">
-                        <defs>
-                            <linearGradient id="grai" x1="0" y1="0" x2="1" y2="1">
-                                <stop offset="0" stop-color="var(--c1)" />
-                                <stop offset="1" stop-color="var(--c2)" />
-                            </linearGradient>
-                        </defs>
-                        <path class="grad" stroke="url(#grai)"
-                            d="M12 3c4.5 0 8 3.2 8 7.4 0 4.2-3.5 7.6-8 7.6S4 14.6 4 10.4C4 6.2 7.5 3 12 3z" />
-                        <path class="grad" stroke="url(#grai)" d="M9 10.5h0" />
-                        <path class="grad" stroke="url(#grai)" d="M15 10.5h0" />
-                        <path class="grad" stroke="url(#grai)" d="M9 14c2 1.3 4 1.3 6 0" />
-                        <path class="grad" stroke="url(#grai)" d="M7 8.5c1.2-1 2.6-1.6 5-1.6s3.8.6 5 1.6" />
-                    </svg>
-                </div>
-                <div class="meta">
-                    <div class="name">
-                        <h2>Real or AI</h2>
-                        <span class="pill">Quiz</span>
-                    </div>
-                    <p class="desc">Guess whether an image is real or AI-generated. Trust your instincts.</p>
-                </div>
-            </a>
-            <a class="card" href="./fruitpile/fruitpile.html" target="_self" rel="noopener">
-                <div class="icon ifruitpile" aria-hidden="true">
-                    <svg viewBox="0 0 24 24">
-                        <defs>
-                            <linearGradient id="gfruitpile" x1="0" y1="0" x2="1" y2="1">
-                                <stop offset="0" stop-color="var(--c1)" />
-                                <stop offset="1" stop-color="var(--c2)" />
-                            </linearGradient>
-                        </defs>
-                        <path class="grad" stroke="url(#gfruitpile)"
-                            d="M12 6c-3 0-5 2.2-5 5.4 0 3.2 2 5.6 5 5.6s5-2.4 5-5.6C17 8.2 15 6 12 6z" />
-                        <path class="grad" stroke="url(#gfruitpile)" d="M12 6c0-1.8 1.2-3 3-3" />
-                        <path class="grad" stroke="url(#gfruitpile)" d="M15 3c-.2 1.6-1.2 2.6-3 3" />
-                        <path class="grad" stroke="url(#gfruitpile)" d="M10 11h4" />
-                    </svg>
-                </div>
-                <div class="meta">
-                    <div class="name">
-                        <h2>FruitPile</h2>
-                        <span class="pill">Physics</span>
-                    </div>
-                    <p class="desc">Drop fruit, grow your pile, and chain bigger merges.</p>
                 </div>
             </a>
 
@@ -559,7 +523,7 @@
                 </div>
                 <div class="meta">
                     <div class="name">
-                        <h2>Domino Combo</h2>
+                        <h4>Domino Combo</h4>
                         <span class="pill">Puzzle</span>
                     </div>
                     <p class="desc">Match dominoes, build chains, and score massive combos.</p>
@@ -583,10 +547,111 @@
                 </div>
                 <div class="meta">
                     <div class="name">
-                        <h2>Betris</h2>
+                        <h4>Betris</h4>
                         <span class="pill">Puzzle</span>
                     </div>
                     <p class="desc">Classic block-stacking action — clear lines, level up, chase the high score.</p>
+                </div>
+            </a>
+
+            <a class="card" href="./fruitpile/fruitpile.html" target="_self" rel="noopener">
+                <div class="icon ifruitpile" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                        <defs>
+                            <linearGradient id="gfruitpile" x1="0" y1="0" x2="1" y2="1">
+                                <stop offset="0" stop-color="var(--c1)" />
+                                <stop offset="1" stop-color="var(--c2)" />
+                            </linearGradient>
+                        </defs>
+                        <path class="grad" stroke="url(#gfruitpile)"
+                            d="M12 6c-3 0-5 2.2-5 5.4 0 3.2 2 5.6 5 5.6s5-2.4 5-5.6C17 8.2 15 6 12 6z" />
+                        <path class="grad" stroke="url(#gfruitpile)" d="M12 6c0-1.8 1.2-3 3-3" />
+                        <path class="grad" stroke="url(#gfruitpile)" d="M15 3c-.2 1.6-1.2 2.6-3 3" />
+                        <path class="grad" stroke="url(#gfruitpile)" d="M10 11h4" />
+                    </svg>
+                </div>
+                <div class="meta">
+                    <div class="name">
+                        <h4>FruitPile</h4>
+                        <span class="pill">Physics</span>
+                    </div>
+                    <p class="desc">Drop fruit, grow your pile, and chain bigger merges.</p>
+                </div>
+            </a>
+
+            <a class="card" href="./stack/">
+                <div class="icon" aria-hidden="true">TT</div>
+                <div class="meta"><div class="name"><h4>Tower Tumble</h4><span class="pill">Game</span></div><p class="desc">Take turns stacking blocks without toppling the tower.</p></div>
+            </a>
+
+            <h3 class="section-title" id="trivia-games">Trivia &amp; Guessing Games</h3>
+
+            <a class="card" href="./trivia/">
+                <div class="icon" aria-hidden="true">?</div>
+                <div class="meta"><div class="name"><h4>Road Trip Trivia</h4><span class="pill">Game</span></div><p class="desc">Answer family-friendly trivia with up to four players.</p></div>
+            </a>
+
+            <a class="card" href="./20_questions.html">
+                <div class="icon" aria-hidden="true">20?</div>
+                <div class="meta"><div class="name"><h4>20 Questions</h4><span class="pill">Game</span></div><p class="desc">Use up to 20 questions to guess the hidden answer.</p></div>
+            </a>
+
+            <a class="card" href="./real_or_ai/real_or_ai.html" target="_self" rel="noopener">
+                <div class="icon irai" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                        <defs>
+                            <linearGradient id="grai" x1="0" y1="0" x2="1" y2="1">
+                                <stop offset="0" stop-color="var(--c1)" />
+                                <stop offset="1" stop-color="var(--c2)" />
+                            </linearGradient>
+                        </defs>
+                        <path class="grad" stroke="url(#grai)"
+                            d="M12 3c4.5 0 8 3.2 8 7.4 0 4.2-3.5 7.6-8 7.6S4 14.6 4 10.4C4 6.2 7.5 3 12 3z" />
+                        <path class="grad" stroke="url(#grai)" d="M9 10.5h0" />
+                        <path class="grad" stroke="url(#grai)" d="M15 10.5h0" />
+                        <path class="grad" stroke="url(#grai)" d="M9 14c2 1.3 4 1.3 6 0" />
+                        <path class="grad" stroke="url(#grai)" d="M7 8.5c1.2-1 2.6-1.6 5-1.6s3.8.6 5 1.6" />
+                    </svg>
+                </div>
+                <div class="meta">
+                    <div class="name">
+                        <h4>Real or AI</h4>
+                        <span class="pill">Quiz</span>
+                    </div>
+                    <p class="desc">Guess whether an image is real or AI-generated. Trust your instincts.</p>
+                </div>
+            </a>
+
+            <h3 class="section-title" id="travel-games">Travel Games</h3>
+
+            <a class="card" href="./license_plate_game.html">
+                <div class="icon" aria-hidden="true">50</div>
+                <div class="meta"><div class="name"><h4>License Plate Game</h4><span class="pill">Game</span></div><p class="desc">Spot and track license plates from all 50 states.</p></div>
+            </a>
+
+            <h3 class="section-title" id="adventure-games">Adventure Games</h3>
+
+            <a class="card" href="./3d_dungeons/">
+                <div class="icon" style="--c1:#edbf72;--c2:#984b36" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><path class="grad" stroke="var(--c1)" d="M5 19L19 5M14 5h5v5M5 14l5 5M7 17l-3 3" /></svg>
+                </div>
+                <div class="meta"><div class="name"><h4>Emberkeep</h4><span class="pill">Action RPG</span></div><p class="desc">Procedural medieval dungeons, treasure, better steel, and the dragon of the Ashen Crown.</p></div>
+            </a>
+
+            <a class="card" href="./Aztec/" target="_self" rel="noopener">
+                <div class="icon iaztec" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                        <path fill="none" stroke="#ec62dc" stroke-width="2"
+                            d="M2 4h20M2 12h7m6 0h7M2 20h20M7 4l8 8m-6 8 8-8" />
+                        <path fill="#76e890" d="M11 5h3v3h-3zM10 8h5v2h-5z" />
+                    </svg>
+                </div>
+                <div class="meta">
+                    <div class="name">
+                        <h4>Aztec: The jade expedition</h4>
+                        <span class="pill">Adventure</span>
+                    </div>
+                    <p class="desc">Search a 64-room tomb, recover the jade idol, and find your way out. An original tribute to the 1982 adventure.</p>
                 </div>
             </a>
 
@@ -606,7 +671,7 @@
                 </div>
                 <div class="meta">
                     <div class="name">
-                        <h2>Aztec Hero</h2>
+                        <h4>Aztec Hero</h4>
                         <span class="pill">Platformer</span>
                     </div>
                     <p class="desc">Explore underground ruins, dodge traps, and loot ancient treasure.</p>
@@ -630,7 +695,7 @@
                 </div>
                 <div class="meta">
                     <div class="name">
-                        <h2>Treasure of the Aztecs</h2>
+                        <h4>Treasure of the Aztecs</h4>
                         <span class="pill">Platformer</span>
                     </div>
                     <p class="desc">Room-based platformer — collect treasure, fight monsters, survive traps in an Aztec
@@ -638,27 +703,53 @@
                 </div>
             </a>
 
-            <a class="card" href="./blood_joust/blood_joust.html" target="_self" rel="noopener">
-                <div class="icon" style="--c1:#c0392b;--c2:#600" aria-hidden="true">
+            <h3 class="section-title" id="simulations">Simulations &amp; Creative</h3>
+
+            <a class="card" href="./bee/bee.html" target="_self" rel="noopener">
+                <div class="icon ibee" aria-hidden="true">
                     <svg viewBox="0 0 24 24">
                         <defs>
-                            <linearGradient id="gbjoust" x1="0" y1="0" x2="1" y2="1">
-                                <stop offset="0" stop-color="#c0392b" />
-                                <stop offset="1" stop-color="#600" />
+                            <linearGradient id="gbee" x1="0" y1="0" x2="1" y2="1">
+                                <stop offset="0" stop-color="var(--c1)" />
+                                <stop offset="1" stop-color="var(--c2)" />
                             </linearGradient>
                         </defs>
-                        <path class="grad" stroke="url(#gbjoust)" d="M6 14l6-8 6 8" />
-                        <path class="grad" stroke="url(#gbjoust)" d="M4 16l8-4 8 4" />
-                        <path class="grad" stroke="url(#gbjoust)" d="M12 6V3" />
-                        <path class="grad" stroke="url(#gbjoust)" d="M9 18h6" />
+                        <path class="grad" stroke="url(#gbee)" d="M8 12c0-3 2-5 4-5s4 2 4 5-2 5-4 5-4-2-4-5z" />
+                        <path class="grad" stroke="url(#gbee)" d="M10 10h4" />
+                        <path class="grad" stroke="url(#gbee)" d="M10 12h4" />
+                        <path class="grad" stroke="url(#gbee)" d="M10 14h4" />
+                        <path class="grad" stroke="url(#gbee)" d="M12 7c-1.5-2-3.5-2-5 0" />
+                        <path class="grad" stroke="url(#gbee)" d="M12 7c1.5-2 3.5-2 5 0" />
                     </svg>
                 </div>
                 <div class="meta">
                     <div class="name">
-                        <h2>Blood Joust</h2>
-                        <span class="pill">Arcade</span>
+                        <h4>Bee</h4>
+                        <span class="pill">Simulation</span>
                     </div>
-                    <p class="desc">Ride demonic war-birds and joust enemies in a lava-filled arena. Height wins.</p>
+                    <p class="desc">Buzz around, manage bees, and enjoy the swarmy chaos.</p>
+                </div>
+            </a>
+
+            <a class="card" href="./geodes/geodes.html" target="_self" rel="noopener">
+                <div class="icon igeo" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                        <defs>
+                            <linearGradient id="ggeo" x1="0" y1="0" x2="1" y2="1">
+                                <stop offset="0" stop-color="var(--c1)" />
+                                <stop offset="1" stop-color="var(--c2)" />
+                            </linearGradient>
+                        </defs>
+                        <path class="grad" stroke="url(#ggeo)" d="M12 3l7 6-3 11H8L5 9l7-6z" />
+                        <path class="grad" stroke="url(#ggeo)" d="M9.5 12.5l2.5 2.5 2.5-2.5-2.5-2.5-2.5 2.5z" />
+                    </svg>
+                </div>
+                <div class="meta">
+                    <div class="name">
+                        <h4>Geodes</h4>
+                        <span class="pill">Clicker</span>
+                    </div>
+                    <p class="desc">Crack geodes, dodge chaos, and collect shiny gems.</p>
                 </div>
             </a>
 
@@ -679,7 +770,7 @@
                 </div>
                 <div class="meta">
                     <div class="name">
-                        <h2>Fine-Tuning Dials</h2>
+                        <h4>Fine-Tuning Dials</h4>
                         <span class="pill">Simulation</span>
                     </div>
                     <p class="desc">Turn the dials on the universe's fundamental constants and watch reality break —
@@ -702,7 +793,7 @@
                 </div>
                 <div class="meta">
                     <div class="name">
-                        <h2>Token Hearth</h2>
+                        <h4>Token Hearth</h4>
                         <span class="pill">Simulation</span>
                     </div>
                     <p class="desc">Feed AI tokens to a cozy fireplace and watch a fluid-simulated fire roar to life.</p>
@@ -725,15 +816,17 @@
                 </div>
                 <div class="meta">
                     <div class="name">
-                        <h2>Imagine Fun</h2>
+                        <h4>Imagine Fun</h4>
                         <span class="pill">What-If</span>
                     </div>
                     <p class="desc">AI-generated casting and what-ifs — reimagine beloved stories with alternate eras and ensembles.</p>
                 </div>
             </a>
-        </section>
+
+        </main>
 
         <footer>
+            <a class="classic-link" href="./road_games/">Open the classic game switcher</a>
             <div class="hint">
                 Tip: open a game and press <kbd>F11</kbd> for fullscreen
             </div>
