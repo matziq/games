@@ -513,7 +513,7 @@
           missing). Each destroyed rock earns 10 points.</div>
         <div class="pill">🔥 <strong>Fireballs</strong> — Rare glowing orbs. Tap to explode and turn all geodes into
           diamonds! Each fireball earns 100 points, plus 25 for each cleared geode and 10 for each cleared rock. Collect the diamonds for their gem value.</div>
-        <div class="pill">🚀 <strong>Missiles</strong> — Earn a missile every 500 points and a fanfare plays as a pod slides out of the gun. Right-click, long-press, or tap Arm, then tap the target. The pod retracts when you are empty.</div>
+        <div class="pill">🚀 <strong>Missiles</strong> — Earn a missile every 500 points. Its 110-pixel blast destroys targets and knocks nearby hazards back. Right-click, long-press, or tap Arm, then tap the target. The pod retracts when you are empty.</div>
         <div class="pill"><strong>Laser heat</strong> — Watch the bar below the gun. Rapid shots build heat. At 80%, the gun glows red and a klaxon sounds. At 100%, a warning sounds and the laser locks for two seconds, then vents steam as it cools. Pace your shots to cool it down. Missiles still work while the laser is hot.</div>
         <div class="pill"><strong>Levels</strong> — Every 100 destroyed geodes advances a level. Hazards and crystals move 8% faster per level; points alone do not advance levels.</div>
         <div class="pill"><strong>Meteors (asteroids)</strong> — Large fiery rocks accelerate toward the gun from the sky, shrinking with each hit. Three laser shots or one missile earn 500 points and release five gems. Destroying a meteor sends out a double-size shockwave; fireballs also knock nearby geodes and rocks away. A klaxon warns of an imminent geode impact.</div>
@@ -624,6 +624,8 @@
 
         // Configurations
         const MISSILE_EVERY = 500;
+        const GEO_PROGRESS_KEY = 'geodes-progress';
+        const GEO_PROGRESS_VERSION = 1;
         let playfieldTop = 0;
         let heatBounds = null;
         let menuBounds = null;
@@ -739,6 +741,109 @@
         function awardGeode(g) {
           geodesCracked++;
           awardPoints(g.x, g.y, 25);
+        }
+
+        const savedEntityLists = {
+          geodes, rocks, shards, gems, particles, fireballs, meteors, laserBeams,
+          rockets, tractorBeams, shockwaves, pointPopups
+        };
+        let progressSaveTimer = 0;
+        let progressSaveWarningShown = false;
+
+        function saveProgress() {
+          if (!running && !paused) return false;
+          const progress = {
+            version: GEO_PROGRESS_VERSION,
+            score, missed, runTime, rocketCount, rocketArmed, geodesCracked,
+            spawnTimer, rockTimer, fireballTimer, meteorTimer, meteorInterval,
+            laserHeat, laserHeatUpdatedAt, lastLaserShotAt: Number.isFinite(lastLaserShotAt) ? lastLaserShotAt : null,
+            laserOverheatedUntil, laserWarningArmed,
+            ...Object.fromEntries(Object.entries(savedEntityLists).map(([name, list]) => [name, list]))
+          };
+          try {
+            localStorage.setItem(GEO_PROGRESS_KEY, JSON.stringify(progress));
+            progressSaveWarningShown = false;
+            return true;
+          } catch (error) {
+            if (!progressSaveWarningShown) {
+              console.warn('Unable to save Geodes progress in this browser.', error);
+              progressSaveWarningShown = true;
+            }
+            return false;
+          }
+        }
+
+        function loadProgress() {
+          let progress;
+          try {
+            const raw = localStorage.getItem(GEO_PROGRESS_KEY);
+            if (!raw) return false;
+            progress = JSON.parse(raw);
+          } catch (error) {
+            console.warn('Unable to read saved Geodes progress.', error);
+            return false;
+          }
+
+          const numericFields = [
+            'score', 'missed', 'runTime', 'rocketCount', 'geodesCracked',
+            'spawnTimer', 'rockTimer', 'fireballTimer', 'meteorTimer', 'meteorInterval',
+            'laserHeat', 'laserHeatUpdatedAt', 'laserOverheatedUntil'
+          ];
+          const valid = progress && progress.version === GEO_PROGRESS_VERSION &&
+            numericFields.every(field => Number.isFinite(progress[field]) && progress[field] >= 0) &&
+            Number.isInteger(progress.score) && Number.isInteger(progress.missed) &&
+            Number.isInteger(progress.rocketCount) && Number.isInteger(progress.geodesCracked) &&
+            (progress.lastLaserShotAt === null || Number.isFinite(progress.lastLaserShotAt)) &&
+            typeof progress.rocketArmed === 'boolean' && typeof progress.laserWarningArmed === 'boolean' &&
+            Object.keys(savedEntityLists).every(name => Array.isArray(progress[name]) &&
+              progress[name].length <= 5000 && progress[name].every(item => item && typeof item === 'object'));
+          if (!valid) {
+            console.warn('Saved Geodes progress is invalid and was ignored.');
+            try {
+              localStorage.removeItem(GEO_PROGRESS_KEY);
+            } catch (error) {
+              console.warn('Unable to remove invalid Geodes progress.', error);
+            }
+            return false;
+          }
+
+          score = progress.score;
+          missed = progress.missed;
+          runTime = progress.runTime;
+          rocketCount = progress.rocketCount;
+          rocketArmed = progress.rocketArmed;
+          geodesCracked = progress.geodesCracked;
+          spawnTimer = progress.spawnTimer;
+          rockTimer = progress.rockTimer;
+          fireballTimer = progress.fireballTimer;
+          meteorTimer = progress.meteorTimer;
+          meteorInterval = progress.meteorInterval;
+          laserHeat = progress.laserHeat;
+          laserHeatUpdatedAt = progress.laserHeatUpdatedAt;
+          lastLaserShotAt = progress.lastLaserShotAt === null ? -Infinity : progress.lastLaserShotAt;
+          laserOverheatedUntil = progress.laserOverheatedUntil;
+          laserWarningArmed = progress.laserWarningArmed;
+          for (const [name, list] of Object.entries(savedEntityLists)) {
+            list.splice(0, list.length, ...progress[name]);
+          }
+          progressSaveTimer = 0;
+          running = false;
+          paused = false;
+          gameOver = false;
+          for (const pointer of pointers.values()) clearTimeout(pointer.timer);
+          pointers.clear();
+          hoverTarget = null;
+          updateHUD();
+          refreshPlayfield();
+          return true;
+        }
+
+        function clearSavedProgress() {
+          try {
+            localStorage.removeItem(GEO_PROGRESS_KEY);
+          } catch (error) {
+            console.warn('Unable to clear saved Geodes progress.', error);
+          }
         }
 
         function buzz(ms) {
@@ -1737,6 +1842,11 @@
           if (!running) { lastTime = t; requestAnimationFrame(loop); return; }
           const dt = Math.min(0.033, (t - lastTime) / 1000); // clamp delta to 33ms
           lastTime = t;
+          progressSaveTimer += dt;
+          if (progressSaveTimer >= 2) {
+            progressSaveTimer = 0;
+            saveProgress();
+          }
 
           // Clear with a subtle transparent layer for trailing effect
           ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
@@ -2292,7 +2402,7 @@
         }
 
         function rocketExplode(rx, ry) {
-          const blastR = 60; // about double a large geode (30px radius)
+          const blastR = 110;
           if (typeof sfxExplosion === 'function') sfxExplosion();
           // Explosion particles
           for (let i = 0; i < 30; i++) {
@@ -2345,6 +2455,7 @@
           for (const m of [...meteors]) {
             if (dist2(rx, ry, m.x, m.y) <= (blastR + m.r) ** 2) hitMeteor(m, true);
           }
+          emitShockwave(rx, ry, blastR, 140);
           updateHUD();
           // Draw blast circle briefly
           laserBeams.push({ x1: rx - blastR, y1: ry, x2: rx + blastR, y2: ry, life: 0.2, ttl: 0.2 });
@@ -2368,6 +2479,7 @@
           refreshPlayfield();
           if (window.setRocketFlightSound) window.setRocketFlightSound(rockets.length > 0);
           if (window.setMeteorFlightSound) window.setMeteorFlightSound(meteors.length > 0);
+          saveProgress();
         }
         function pauseGame() {
           if (!running && !paused) return;
@@ -2381,18 +2493,21 @@
           if (window.setMeteorFlightSound) window.setMeteorFlightSound(false);
           if (window.stopCollisionAlarm) window.stopCollisionAlarm();
           pauseVeil.classList.remove('hidden');
+          saveProgress();
         }
         function resetGame() {
           running = false; paused = false; gameOver = false;
           if (window.setRocketFlightSound) window.setRocketFlightSound(false);
           if (window.setMeteorFlightSound) window.setMeteorFlightSound(false);
           if (window.stopCollisionAlarm) window.stopCollisionAlarm();
+          clearSavedProgress();
           score = 0; missed = 0;
           geodes.length = 0; rocks.length = 0; shards.length = 0; gems.length = 0; particles.length = 0; fireballs.length = 0; laserBeams.length = 0; rockets.length = 0; tractorBeams.length = 0;
                     meteors.length = 0; shockwaves.length = 0; pointPopups.length = 0;
           meteorTimer = 0;
           meteorInterval = 24 + Math.random() * 12;
           spawnTimer = 0; rockTimer = 0; fireballTimer = 0; runTime = 0;
+          progressSaveTimer = 0;
           laserHeat = 0;
           laserHeatUpdatedAt = 0;
           lastLaserShotAt = -Infinity;
@@ -2416,6 +2531,7 @@
           if (window.setRocketFlightSound) window.setRocketFlightSound(false);
           if (window.setMeteorFlightSound) window.setMeteorFlightSound(false);
           if (window.stopCollisionAlarm) window.stopCollisionAlarm();
+          clearSavedProgress();
           running = false;
           paused = false;
           rocketArmed = false;
@@ -2564,6 +2680,14 @@
 
         // Start the render loop
         requestAnimationFrame(loop);
+        window.addEventListener('pagehide', saveProgress);
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') saveProgress();
+        });
+        if (loadProgress()) {
+          overlay.querySelector('p.big').innerHTML = 'Saved run ready to continue. Your score, missiles, and game world are restored.';
+          playBtn.textContent = 'Continue';
+        }
         updateHUD();
       })();
     </script>

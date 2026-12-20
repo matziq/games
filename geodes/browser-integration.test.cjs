@@ -71,7 +71,7 @@ test('crystal collection continues the game loop and preserves meteor/audio beha
     assert.ok(html.includes(marker));
     html = html.replace(marker, `window.__game = {
       spawnMeteor, strike, drawGun, rocketExplode, launchRocket, startGame, pauseGame,
-      resetGame, endGame, loop: () => loop(lastTime + 33),
+      resetGame, endGame, saveProgress, loadProgress, loop: () => loop(lastTime + 33),
       meteors, gems, geodes, rocks, fireballs, rockets, gun, shockwaves, pointPopups, updateLaserHeat, tractorBeams,
       level, pace, gravity, awardGeode, awardPoints, refreshPlayfield, stepGem, stepFlyer,
       get destroyed() { return geodesCracked; },
@@ -91,6 +91,12 @@ test('crystal collection continues the game loop and preserves meteor/audio beha
     html = html.replace('<body>', `<body><script>
       window.requestAnimationFrame = () => 0;
       window.__metrics = { sources: [], contexts: [], errors: [], drawnText: [], drawOrder: [], paints: [] };
+      window.__gameStorage = new Map();
+      Object.defineProperty(window, 'localStorage', { configurable: true, value: {
+        getItem(key) { return window.__gameStorage.get(key) ?? null; },
+        setItem(key, value) { window.__gameStorage.set(key, String(value)); },
+        removeItem(key) { window.__gameStorage.delete(key); }
+      } });
       for (const name of ['fill', 'fillRect']) {
         const original = CanvasRenderingContext2D.prototype[name];
         CanvasRenderingContext2D.prototype[name] = function (...args) {
@@ -163,6 +169,23 @@ test('crystal collection continues the game loop and preserves meteor/audio beha
     }
     await call('Emulation.clearDeviceMetricsOverride');
     await evaluate("window.dispatchEvent(new Event('resize'))");
+    await evaluate(`__game.resetGame(); __game.startGame(); __game.score = 1234; __game.ammo = 2;
+      __game.destroyed = 103;
+      __game.geodes.push({ x: 120, y: 200, r: 20, vx: 0, vy: 1, phase: 'down', color: '#222222' });
+      __game.rockets.push({ x: 130, y: 210, tx: 150, ty: 250, speed: 560 });
+      __game.saveProgress(); window.__savedRun = window.__gameStorage.get('geodes-progress');
+      __game.resetGame(); window.__gameStorage.set('geodes-progress', window.__savedRun);
+      window.__restoredRun = __game.loadProgress(); __game.startGame()`);
+    assert.equal(await evaluate('__restoredRun'), true);
+    assert.deepEqual(await evaluate(`({ score: __game.score, ammo: __game.ammo,
+      destroyed: __game.destroyed, geodes: __game.geodes.length, rockets: __game.rockets.length })`),
+    { score: 1234, ammo: 2, destroyed: 103, geodes: 1, rockets: 1 });
+    await evaluate(`__game.resetGame(); __game.startGame();
+      __game.geodes.push({ x: 230, y: 250, r: 20, vx: 0, vy: 0, phase: 'down', color: '#222222' });
+      __game.rocketExplode(150, 250)`);
+    assert.equal(await evaluate('__game.geodes.length'), 0, 'expanded missile blast destroys targets 80 pixels away');
+    assert.equal(await evaluate('__game.score'), 25);
+    assert.equal(await evaluate('__game.shockwaves[0].radius'), 110);
     await evaluate(`__game.resetGame(); __game.startGame(); __game.gems.push({
       type: 'ruby', color: '#ff1744', points: 80, x: 200, y: 250,
       r: 14, rot: 0, vrot: 0, vx: 0, vy: -20, life: 8, ttl: 8, alpha: 1
