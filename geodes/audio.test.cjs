@@ -265,7 +265,7 @@ test('gameplay launches rockets and stops flight audio on detonation and state c
     running: true, paused: false, gameOver: false, rocketCount: 1,
     rockets: [], geodes: [], rocks: [], shards: [], gems: [], particles: [], meteors: [],
     fireballs: [], laserBeams: [], tractorBeams: [], shockwaves: [], pointPopups: [], score: 0, missed: 0,
-    showPoints() {}, refreshPlayfield() {},
+    showPoints() {}, refreshPlayfield() {}, emitShockwave() {}, saveProgress() {}, clearSavedProgress() {},
     overlay: panel, pauseVeil: panel, toolsEl: panel, introHtml: '',
     coarsePointer: false, barrelTip: () => ({ x: 10, y: 10 }),
     updateHUD() {}, buzz() {}, rand: () => 1, dist2: () => 0,
@@ -914,7 +914,18 @@ test('rocket blast shows one +10 popup per rock matching the score awarded', () 
   vm.runInContext('rocketExplode(200, 200)', audio.context);
   assert.equal(audio.context.score, 20);
   assert.deepEqual(audio.context.pointPopups.map(p => [p.x, p.text]), [[220, '+10'], [200, '+10']]);
-  assert.equal(audio.context.shockwaves.length, 0, 'rocket blasts without a meteor do not emit shockwaves');
+  assert.equal(audio.context.shockwaves.length, 1, 'missile blasts emit an expanded knockback shockwave');
+  assert.equal(audio.context.shockwaves[0].radius, 110);
+});
+
+test('expanded missile blast destroys targets beyond the old radius', () => {
+  const audio = setup();
+  setupDestruction(audio);
+  audio.context.geodes.push({ x: 280, y: 200, r: 20, color: '#222' });
+  vm.runInContext('rocketExplode(200, 200)', audio.context);
+  assert.equal(audio.context.geodes.length, 0, 'target 80 pixels from impact is destroyed');
+  assert.equal(audio.context.score, 25);
+  assert.equal(audio.context.shockwaves[0].radius, 110);
 });
 
 test('fireball explosion shows popups that sum to the awarded points and emits a shockwave', () => {
