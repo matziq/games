@@ -472,7 +472,7 @@
       <div class="dot"></div><span class="key">Next missile</span><span class="val" id="missileProg">0/500</span>
     </div>
     <div class="chip"><span class="key">Level</span><span class="val" id="level">1</span></div>
-    <button id="rocketBtn" class="hud-btn" type="button" title="Arm a missile, then tap a target">Arm</button>
+    <button id="rocketBtn" class="hud-btn" type="button" title="Select a missile, then tap a target" aria-pressed="false">Missile</button>
     <button id="menuBtn" class="hud-btn" type="button" title="Menu">Menu</button>
   </div>
   <div class="chip laser-heat" id="laserHeatChip">
@@ -513,7 +513,7 @@
           missing). Each destroyed rock earns 10 points.</div>
         <div class="pill">🔥 <strong>Fireballs</strong> — Rare glowing orbs. Tap to explode and turn all geodes into
           diamonds! Each fireball earns 100 points, plus 25 for each cleared geode and 10 for each cleared rock. Collect the diamonds for their gem value.</div>
-        <div class="pill">🚀 <strong>Missiles</strong> — Earn a missile every 500 points. Its 110-pixel blast destroys targets and knocks nearby hazards back. Right-click, long-press, or tap Arm, then tap the target. The pod retracts when you are empty.</div>
+        <div class="pill">🚀 <strong>Missiles</strong> — Earn a missile every 500 points. Its 110-pixel blast destroys targets and knocks nearby hazards back. Right-click, long-press, or select Missile, then tap the target. The pod retracts when you are empty.</div>
         <div class="pill"><strong>Laser heat</strong> — Watch the bar below the gun. Rapid shots build heat. At 80%, the gun glows red and a klaxon sounds. At 100%, a warning sounds and the laser locks for two seconds, then vents steam as it cools. Pace your shots to cool it down. Missiles still work while the laser is hot.</div>
         <div class="pill"><strong>Levels</strong> — Every 100 destroyed geodes advances a level. Hazards and crystals move 8% faster per level; points alone do not advance levels.</div>
         <div class="pill"><strong>Meteors (asteroids)</strong> — Large fiery rocks accelerate toward the gun from the sky, shrinking with each hit. Three laser shots or one missile earn 500 points and release five gems. Destroying a meteor sends out a double-size shockwave; fireballs also knock nearby geodes and rocks away. A klaxon warns of an imminent geode impact.</div>
@@ -582,6 +582,7 @@
           spriteCache.set(key, sprite);
         }
         const rocketBtn = document.getElementById('rocketBtn');
+        let missileEarnAnimation = null;
         const toolsEl = document.getElementById('tools');
         const pauseVeil = document.getElementById('pauseVeil');
         const menuBtn = document.getElementById('menuBtn');
@@ -694,7 +695,9 @@
           if (rocketBtn) {
             rocketBtn.classList.toggle('armed', rocketArmed && rocketCount > 0);
             rocketBtn.disabled = rocketCount <= 0;
-            rocketBtn.textContent = rocketArmed ? 'Armed' : 'Arm';
+            rocketBtn.textContent = rocketArmed ? 'Tap target' : 'Missile';
+            rocketBtn.setAttribute('aria-pressed', String(rocketArmed && rocketCount > 0));
+            rocketBtn.setAttribute('aria-label', `Missile: ${rocketCount} available${rocketArmed ? ', tap a target' : ''}`);
           }
         }
 
@@ -733,6 +736,7 @@
             rocketCount += earned;
             buzz(18);
             if (window.sfxMissileFanfare) window.sfxMissileFanfare();
+            animateMissileEarned();
           }
           showPoints(x, y, points, color);
           updateHUD();
@@ -741,6 +745,16 @@
         function awardGeode(g) {
           geodesCracked++;
           awardPoints(g.x, g.y, 25);
+        }
+
+        function animateMissileEarned() {
+          if (missileEarnAnimation) missileEarnAnimation.cancel();
+          if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !rocketBtn.animate) return;
+          missileEarnAnimation = rocketBtn.animate([
+            { transform: 'scale(1)', backgroundColor: '#ffcf5a', color: '#121722' },
+            { transform: 'scale(1.12)', backgroundColor: '#ff6a00', color: '#121722', offset: 0.35 },
+            { transform: 'scale(1)' }
+          ], { duration: 650, easing: 'ease-out' });
         }
 
         const savedEntityLists = {
@@ -1199,7 +1213,7 @@
           const velocity = parentVelocity(m, true);
           awardPoints(m.x, m.y, 500);
           for (let i = 0; i < 5; i++) {
-            createGem(m.x, m.y, velocity);
+            createGem(m.x, m.y, velocity, true);
           }
         }
 
@@ -1336,12 +1350,12 @@
           }
         }
 
-        function createGem(x, y, velocity) {
+        function createGem(x, y, velocity, meteorDrop = false) {
           const t = chooseGemType();
           const gem = {
             type: t.name, color: t.color, points: t.points,
             x, y, r: coarsePointer ? 18 : 14, rot: rand(Math.PI * 2), vrot: rand(1.2, -1.2),
-            vx: velocity.vx / pace(), vy: velocity.vy / pace(), alpha: 1
+            vx: velocity.vx / pace(), vy: velocity.vy / pace(), alpha: 1, meteorDrop
           };
           gems.push(gem);
           avoidHUD(gem);
@@ -1714,12 +1728,14 @@
           g.shimmerPhase = (g.shimmerPhase || 0) + 0.12;
           const shimmer = 0.7 + Math.sin(g.shimmerPhase) * 0.3;
 
-          ctx.globalAlpha = g.alpha * 0.28;
-          ctx.fillStyle = g.color;
-          ctx.beginPath();
-          ctx.arc(0, 0, g.r * (lite ? 1.5 : 1.8), 0, Math.PI * 2);
-          ctx.fill();
-          ctx.globalAlpha = g.alpha;
+          if (!g.meteorDrop) {
+            ctx.globalAlpha = g.alpha * 0.28;
+            ctx.fillStyle = g.color;
+            ctx.beginPath();
+            ctx.arc(0, 0, g.r * (lite ? 1.5 : 1.8), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = g.alpha;
+          }
 
           // Main gem body
           ctx.fillStyle = g.color;

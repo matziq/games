@@ -473,7 +473,7 @@ function setupMeteors(audio) {
     rand: (a, b = 0) => (a + b) / 2, pace: () => 1, lite: false,
     clamp: (value, min, max) => Math.max(min, Math.min(max, value)),
     dist2: (x1, y1, x2, y2) => (x1 - x2) ** 2 + (y1 - y2) ** 2,
-    makeShards() {}, makeSparkles() {}, updateHUD() {},
+    makeShards() {}, makeSparkles() {}, updateHUD() {}, animateMissileEarned() {},
     shockwaves: [], pointPopups: [], SHOCKWAVE_MAX: 6, POINT_POPUP_MAX: 40, KNOCK_DAMPING: 3.5,
     endGame: reason => { audio.context.endedReason = reason; }
   });

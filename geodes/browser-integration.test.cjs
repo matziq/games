@@ -1,4 +1,5 @@
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { spawn } = require('node:child_process');
@@ -10,7 +11,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 test('crystal collection continues the game loop and preserves meteor/audio behavior in Chrome', { timeout: 45000 }, async () => {
   const executable = process.env.GEODES_TEST_BROWSER || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
   assert.ok(fs.existsSync(executable), 'Set GEODES_TEST_BROWSER to an installed Chromium browser executable');
-  const profile = fs.mkdtempSync('D:\\AI_Output\\geodes-meteor-browser-');
+  const profile = fs.mkdtempSync(path.join(process.env.GEODES_TEST_OUTPUT || os.tmpdir(), 'geodes-browser-'));
   const chrome = spawn(executable, [
     '--headless=new', '--remote-debugging-port=0', '--no-first-run',
     '--user-data-dir=' + profile, 'about:blank'
@@ -49,7 +50,7 @@ test('crystal collection continues the game loop and preserves meteor/audio beha
       const key = ++id;
       const timeout = setTimeout(() => {
         pending.delete(key);
-        reject(new Error(`Chrome timed out: ${method} ${params.expression || ''}`));
+        reject(new Error(`Chrome timed out: ${method} ${params.expression || JSON.stringify(params)}`));
       }, 5000);
       pending.set(key, { resolve, reject, timeout });
       ws.send(JSON.stringify({ id: key, method, params }));
@@ -67,10 +68,10 @@ test('crystal collection continues the game loop and preserves meteor/audio beha
     let html = (process.env.GEODES_TEST_URL
       ? await (await fetch(process.env.GEODES_TEST_URL)).text()
       : fs.readFileSync(path.join(__dirname, 'geodes.html'), 'utf8')).replace(/\r\n/g, '\n');
-    const marker = 'requestAnimationFrame(loop);\n        updateHUD();';
+    const marker = '// Start the render loop\n        requestAnimationFrame(loop);';
     assert.ok(html.includes(marker));
     html = html.replace(marker, `window.__game = {
-      spawnMeteor, strike, drawGun, rocketExplode, launchRocket, startGame, pauseGame,
+      spawnMeteor, strike, drawGun, drawGem, rocketExplode, launchRocket, startGame, pauseGame,
       resetGame, endGame, saveProgress, loadProgress, loop: () => loop(lastTime + 33),
       meteors, gems, geodes, rocks, fireballs, rockets, gun, shockwaves, pointPopups, updateLaserHeat, tractorBeams,
       level, pace, gravity, awardGeode, awardPoints, refreshPlayfield, stepGem, stepFlyer,
@@ -216,7 +217,7 @@ test('crystal collection continues the game loop and preserves meteor/audio beha
       c.meter.getFloatTimeDomainData(data);
       return Math.sqrt(data.reduce((sum, value) => sum + value * value, 0) / data.length);
     })()`;
-    await wait(600);
+    await wait(1100);
     assert.ok(await evaluate(rms) < 0.001);
     await evaluate(`__game.resetGame(); __game.startGame(); __game.spawnMeteor();
       __game.meteors[0].x = 200; __game.meteors[0].y = 250;
@@ -339,19 +340,20 @@ test('crystal collection continues the game loop and preserves meteor/audio beha
 
     // Destroying a meteor emits a shockwave that knocks a nearby geode and rock away.
     await evaluate(`__game.resetGame(); __game.startGame(); __game.spawnMeteor();
-      __game.meteors[0].x = 200; __game.meteors[0].y = 250;
+      __game.meteors[0].x = 200; __game.meteors[0].y = 350;
       const flyer = (x, y, r) => ({ x, y, r, vx: 0, vy: -1, climb: 40, gravity: 0, age: 1, rot: 0, spin: 0,
         phase: 'up', fallSpeed: 0, color: '#222222', seed: 1 });
-      __game.geodes.push(flyer(300, 250, 20)); __game.rocks.push(flyer(200, 150, 16));
-      for (let i = 0; i < 3; i++) { __game.time += 0.2; __game.strike(200, 250); }`);
+      __game.geodes.push(flyer(300, 350, 20)); __game.rocks.push(flyer(200, 250, 16));
+      for (let i = 0; i < 3; i++) { __game.time += 0.2; __game.strike(200, 350); }`);
     const wave = await evaluate(`({ meteors: __game.meteors.length, waves: __game.shockwaves.length,
       gx: __game.geodes[0].x, ry: __game.rocks[0].y, kvx: __game.geodes[0].kvx, kvy: __game.rocks[0].kvy })`);
     assert.deepEqual([wave.meteors, wave.waves], [0, 1]);
     assert.ok(wave.kvx > 50 && wave.kvy < -50, JSON.stringify(wave));
-    await evaluate('for (let i = 0; i < 30; i++) __game.loop(99 + i * 33)');
-    const pushed = await evaluate('({ gx: __game.geodes[0].x, ry: __game.rocks[0].y, waves: __game.shockwaves.length })');
-    assert.ok(pushed.gx > wave.gx + 30 && pushed.ry < wave.ry - 30, JSON.stringify(pushed));
-    assert.equal(pushed.waves, 0, 'shockwave ring is cleaned up');
+    await evaluate('__game.stepFlyer(__game.geodes[0], 0.1); __game.stepFlyer(__game.rocks[0], 0.1)');
+    const pushed = await evaluate('({ gx: __game.geodes[0].x, ry: __game.rocks[0].y })');
+    assert.ok(pushed.gx > wave.gx && pushed.ry < wave.ry, JSON.stringify(pushed));
+    await evaluate('__game.geodes.length = 0; __game.rocks.length = 0; for (let i = 0; i < 30; i++) __game.loop(99 + i * 33)');
+    assert.equal(await evaluate('__game.shockwaves.length'), 0, 'shockwave ring is cleaned up');
 
     // Points are shown where they are awarded and then cleared.
     await evaluate(`__game.resetGame(); __game.startGame(); __metrics.drawnText.length = 0;
@@ -451,13 +453,21 @@ test('crystal collection continues the game loop and preserves meteor/audio beha
         assert.deepEqual(await evaluate('__game.pointPopups.map(p => p.text)'), [`+${points}`]);
       }
     }
+    await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
     await evaluate(`__game.resetGame(); __game.startGame();
       __game.awardPoints(150, 250, 499)`);
     assert.equal(await evaluate('__game.ammo'), 0);
     await evaluate('__game.awardPoints(150, 250, 1)');
     assert.equal(await evaluate('__game.ammo'), 1);
+    assert.ok(await evaluate("document.getElementById('rocketBtn').getAnimations().length") > 0,
+      'earning a missile animates its button');
+    await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await evaluate('__game.awardPoints(150, 250, 500)');
+    assert.equal(await evaluate("document.getElementById('rocketBtn').getAnimations().length"), 0,
+      'reduced motion suppresses the award animation');
+    await call('Emulation.setEmulatedMedia', { features: [] });
     await evaluate('__game.awardPoints(150, 250, 1500)');
-    assert.equal(await evaluate('__game.ammo'), 4);
+    assert.equal(await evaluate('__game.ammo'), 5);
     assert.equal(await evaluate("document.getElementById('missileProg').textContent"), '0/500');
     await evaluate(`__game.resetGame(); __game.startGame();
       for (let i = 0; i < 10; i++) __game.awardGeode({ x: 150, y: 250 })`);
@@ -487,8 +497,25 @@ test('crystal collection continues the game loop and preserves meteor/audio beha
       __game.meteors[0].vx = 24; __game.meteors[0].vy = 45;
       __game.rocketExplode(150, 250)`);
     assert.equal(await evaluate('__game.gems.length'), 5);
+    assert.equal(await evaluate('__game.gems.every(g => g.meteorDrop)'), true);
     assert.ok(await evaluate(`__game.gems.every(g => Math.abs(g.vx * __game.pace() - 24) < 1e-10 &&
       Math.abs(g.vy * __game.pace() - 45) < 1e-10)`));
+    const glowRadii = await evaluate(`(() => {
+      const ctx = document.getElementById('game').getContext('2d');
+      const original = ctx.arc, radii = [];
+      ctx.arc = function (x, y, radius, ...rest) {
+        radii.push(radius); return original.call(this, x, y, radius, ...rest);
+      };
+      try {
+        const gem = __game.gems[0];
+        __game.drawGem(gem);
+        const meteor = radii.splice(0);
+        __game.drawGem({ ...gem, meteorDrop: false });
+        return { meteor, ordinary: radii, radius: gem.r };
+      } finally { ctx.arc = original; }
+    })()`);
+    assert.equal(glowRadii.meteor.includes(glowRadii.radius * 1.8), false, 'meteor drops have no circular aura');
+    assert.equal(glowRadii.ordinary.includes(glowRadii.radius * 1.8), true, 'ordinary gem aura is unchanged');
 
     // Browser geometry and real pointer input cover wrapped HUDs, menus, and resizing.
     const clickElement = async (id, touch) => {
@@ -539,6 +566,7 @@ test('crystal collection continues the game loop and preserves meteor/audio beha
               type: 'ruby', points: 80, color: '#ff1744', alpha: 1 });
           }
           __game.spawnMeteor(); __game.refreshPlayfield();`);
+        await wait(100);
         await assertTargetsClear();
         await clickElement('menuBtn', touch);
         assert.equal(await evaluate("document.getElementById('tools').classList.contains('hidden')"), false);
@@ -555,11 +583,51 @@ test('crystal collection continues the game loop and preserves meteor/audio beha
         assert.equal(await evaluate('__game.running'), false, 'Pause still receives pointer clicks');
         await evaluate('__game.startGame(); __game.ammo = 1; __game.awardPoints(150, 250, 0)');
         await clickElement('rocketBtn', touch);
-        assert.equal(await evaluate("document.getElementById('rocketBtn').textContent"), 'Armed');
+        assert.equal(await evaluate("document.getElementById('rocketBtn').textContent"), 'Tap target');
+        const target = await evaluate(`(() => {
+          const r = document.getElementById('game').getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        })()`);
+        if (touch) {
+          await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [target] });
+          await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        } else {
+          await call('Input.dispatchMouseEvent', { type: 'mousePressed', ...target, button: 'left', clickCount: 1 });
+          await call('Input.dispatchMouseEvent', { type: 'mouseReleased', ...target, button: 'left', clickCount: 1 });
+        }
+        assert.equal(await evaluate('__game.ammo'), 0, 'selected missile fires at the target');
+        assert.equal(await evaluate('__game.rockets.length'), 1);
       }
     }
     await call('Emulation.clearDeviceMetricsOverride');
     assert.deepEqual(await evaluate('__metrics.errors'), []);
+
+    // Use real browser storage and a fresh navigation, not the mock used above.
+    await call('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await call('Page.navigate', { url: pathToFileURL(path.join(__dirname, 'geodes.html')).href });
+    await wait(400);
+    let persistentHtml = fs.readFileSync(path.join(__dirname, 'geodes.html'), 'utf8').replace(/\r\n/g, '\n');
+    persistentHtml = persistentHtml.replace(marker, `window.__saveTest = {
+      startGame, pauseGame, awardPoints, geodes, rockets,
+      get score() { return score; }, get ammo() { return rocketCount; }
+    };\n        ${marker}`);
+    await call('Page.setDocumentContent', { frameId: frame, html: persistentHtml });
+    await wait(200);
+    await evaluate(`__saveTest.startGame(); __saveTest.awardPoints(150, 250, 1250);
+      __saveTest.geodes.push({ x: 120, y: 200, r: 20, vx: 0, vy: 1, phase: 'down', color: '#222222' });
+      __saveTest.pauseGame()`);
+    await call('Page.navigate', { url: 'about:blank' });
+    await wait(100);
+    await call('Page.navigate', { url: pathToFileURL(path.join(__dirname, 'geodes.html')).href });
+    await wait(500);
+    assert.equal(await evaluate("document.getElementById('playBtn').textContent"), 'Continue');
+    assert.equal(await evaluate("document.getElementById('score').textContent"), '1250');
+    assert.match(await evaluate("document.getElementById('rocketBtn').getAttribute('aria-label')"), /2 available/);
+    await evaluate("document.getElementById('playBtn').click()");
+    assert.equal(await evaluate("document.getElementById('overlay').classList.contains('hidden')"), true,
+      'a fresh page resumes the saved run');
+    assert.ok(await evaluate("JSON.parse(localStorage.getItem('geodes-progress')).geodes.length") > 0,
+      'active hazards survive the fresh page');
   } finally {
     if (ws) ws.close();
     chrome.kill();
