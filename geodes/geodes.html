@@ -209,6 +209,21 @@
       font-size: 16px;
     }
 
+    #rocketBtn {
+      display: none;
+      position: fixed;
+      z-index: 6;
+      box-sizing: border-box;
+      width: 104px;
+      min-height: 44px;
+      padding: 6px;
+      font-size: 13px;
+    }
+
+    @media (pointer: coarse) {
+      #rocketBtn { display: block; }
+    }
+
     #rocketBtn.armed {
       background: linear-gradient(180deg, rgba(255, 80, 20, 0.55), rgba(255, 80, 20, 0.2));
       border-color: rgba(255, 180, 120, 0.9);
@@ -472,9 +487,9 @@
       <div class="dot"></div><span class="key">Next missile</span><span class="val" id="missileProg">0/500</span>
     </div>
     <div class="chip"><span class="key">Level</span><span class="val" id="level">1</span></div>
-    <button id="rocketBtn" class="hud-btn" type="button" title="Select a missile, then tap a target" aria-pressed="false">Missile</button>
     <button id="menuBtn" class="hud-btn" type="button" title="Menu">Menu</button>
   </div>
+  <button id="rocketBtn" class="hud-btn" type="button" title="Select a missile, then tap a target" aria-pressed="false">Missile</button>
   <div class="chip laser-heat" id="laserHeatChip">
     <div class="dot"></div><span class="key">Laser</span><progress id="laserHeatBar" max="100" value="0" aria-label="Laser heat"></progress><span class="val" id="laserHeat">0%</span>
   </div>
@@ -513,7 +528,7 @@
           missing). Each destroyed rock earns 10 points.</div>
         <div class="pill">🔥 <strong>Fireballs</strong> — Rare glowing orbs. Tap to explode and turn all geodes into
           diamonds! Each fireball earns 100 points, plus 25 for each cleared geode and 10 for each cleared rock. Collect the diamonds for their gem value.</div>
-        <div class="pill">🚀 <strong>Missiles</strong> — Earn a missile every 500 points. Its 110-pixel blast destroys targets and knocks nearby hazards back. Right-click, long-press, or select Missile, then tap the target. The pod retracts when you are empty.</div>
+        <div class="pill">🚀 <strong>Missiles</strong> — Earn a missile every 500 points. Its 110-pixel blast destroys targets and knocks nearby hazards back. Right-click or long-press a target; on mobile, you can also select Missile beside the gun, then tap a target. The pod retracts when you are empty.</div>
         <div class="pill"><strong>Laser heat</strong> — Watch the bar below the gun. Rapid shots build heat. At 80%, the gun glows red and a klaxon sounds. At 100%, a warning sounds and the laser locks for two seconds, then vents steam as it cools. Pace your shots to cool it down. Missiles still work while the laser is hot.</div>
         <div class="pill"><strong>Levels</strong> — Every 100 destroyed geodes advances a level. Hazards and crystals move 8% faster per level; points alone do not advance levels.</div>
         <div class="pill"><strong>Meteors (asteroids)</strong> — Large fiery rocks accelerate toward the gun from the sky, shrinking with each hit. Three laser shots or one missile earn 500 points and release five gems. Destroying a meteor sends out a double-size shockwave; fireballs also knock nearby geodes and rocks away. A klaxon warns of an imminent geode impact.</div>
@@ -630,6 +645,7 @@
         let playfieldTop = 0;
         let heatBounds = null;
         let menuBounds = null;
+        let rocketBounds = null;
         const LASER_SHOT_INTERVAL = 0.15;
         const LASER_HEAT_PER_SHOT = 25;
         const LASER_COOLING_RATE = 20;
@@ -749,8 +765,9 @@
 
         function animateMissileEarned() {
           if (missileEarnAnimation) missileEarnAnimation.cancel();
-          if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !rocketBtn.animate) return;
-          missileEarnAnimation = rocketBtn.animate([
+          const target = window.matchMedia('(pointer: coarse)').matches ? rocketBtn : missileProgEl.parentElement;
+          if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !target.animate) return;
+          missileEarnAnimation = target.animate([
             { transform: 'scale(1)', backgroundColor: '#ffcf5a', color: '#121722' },
             { transform: 'scale(1.12)', backgroundColor: '#ff6a00', color: '#121722', offset: 0.35 },
             { transform: 'scale(1)' }
@@ -910,6 +927,8 @@
           const heatGauge = document.getElementById('laserHeatChip');
           heatGauge.style.left = `${left + gun.x}px`;
           heatGauge.style.top = `${Math.min(gun.y + 30,           ch - safeBottom - 28)}px`;
+          rocketBtn.style.left = `${Math.max(8, Math.min(window.innerWidth - 112, left + gun.x + 65))}px`;
+          rocketBtn.style.top = `${Math.max(0, Math.min(ch - safeBottom - 44, gun.y - 22))}px`;
           refreshPlayfield();
         }
 
@@ -925,10 +944,14 @@
           const heat = laserHeatChip.getBoundingClientRect();
           heatBounds = { left: heat.left - c.left - 6, right: heat.right - c.left + 6,
             top: heat.top - c.top - 6, bottom: heat.bottom - c.top + 6 };
+          const button = rocketBtn.getBoundingClientRect();
+          rocketBounds = button.width && button.height
+            ? { left: button.left - c.left - 6, right: button.right - c.left + 6,
+              top: button.top - c.top - 6, bottom: button.bottom - c.top + 6 } : null;
           for (const list of [geodes, rocks, fireballs, gems, meteors]) {
             for (const o of list) {
               const r = o.r + (list === meteors ? 18 : 0);
-              o.x = Math.max(r, Math.min(canvas.clientWidth - r, o.x));
+              if (list !== rocks) o.x = Math.max(r, Math.min(canvas.clientWidth - r, o.x));
               o.y = Math.min(canvas.clientHeight - r, o.y);
               avoidHUD(o);
             }
@@ -942,7 +965,8 @@
             if (o.vy < 0) o.vy = -o.vy;
             if (o.kvy < 0) o.kvy = -o.kvy;
           }
-          for (const bounds of [menuBounds, heatBounds]) {
+          const regions = [menuBounds, heatBounds, rocketBounds].filter(Boolean);
+          for (const bounds of regions) {
             if (!bounds || o.x + r <= bounds.left || o.x - r >= bounds.right ||
                 o.y + r <= bounds.top || o.y - r >= bounds.bottom) continue;
             const exits = [
@@ -954,7 +978,12 @@
               ? exit.position >= r && exit.position <= canvas.clientWidth - r
               : exit.position >= playfieldTop + r && exit.position <= canvas.clientHeight - r);
             exits.sort((a, b) => a.distance - b.distance);
-            const exit = exits[0];
+            const exit = exits.find(candidate => {
+              const x = candidate.axis === 'x' ? candidate.position : o.x;
+              const y = candidate.axis === 'y' ? candidate.position : o.y;
+              return !regions.some(other => other !== bounds && x + r > other.left && x - r < other.right &&
+                y + r > other.top && y - r < other.bottom);
+            }) || exits[0];
             if (!exit) continue;
             o[exit.axis] = exit.position;
             const velocity = exit.axis === 'x' ? 'vx' : 'vy';
@@ -968,7 +997,7 @@
         if (window.visualViewport) window.visualViewport.addEventListener('resize', resize, { passive: true });
         resize();
         const hudObserver = new ResizeObserver(refreshPlayfield);
-        for (const el of [document.getElementById('hud'), toolsEl, laserHeatChip]) hudObserver.observe(el);
+        for (const el of [document.getElementById('hud'), toolsEl, laserHeatChip, rocketBtn]) hudObserver.observe(el);
 
         // Utility
         const rand = (a = 1, b = 0) => Math.random() * (a - b) + b;
@@ -1923,13 +1952,22 @@
             for (let i = list.length - 1; i >= 0; i--) {
               const o = list[i];
               stepFlyer(o, dt);
+              if (kind === 'geode' && (o.x <= o.r || o.x >= canvas.clientWidth - o.r)) {
+                const direction = o.x <= o.r ? 1 : -1;
+                o.x = direction > 0 ? o.r : canvas.clientWidth - o.r;
+                o.vx = direction * Math.max(12, Math.abs(o.vx));
+                if (o.kvx) o.kvx = direction * Math.abs(o.kvx);
+              }
               if (kind === 'geode' && hitsGun(o)) {
                 list.splice(i, 1);
                 endGame('A geode hit the gun. One hit ends the run.');
                 return;
               }
-              if (o.y > floor || o.x < -o.r * 2 || o.x > canvas.clientWidth + o.r * 2) {
-                if (kind === 'rock') makeShards(o.x, canvas.clientHeight - 8, o.color, { x: 0, y: 1 });
+              const beyondSide = kind === 'rock'
+                ? o.x < -o.r || o.x > canvas.clientWidth + o.r
+                : o.x < -o.r * 2 || o.x > canvas.clientWidth + o.r * 2;
+              if (o.y > floor || beyondSide) {
+                if (kind === 'rock' && !beyondSide) makeShards(o.x, canvas.clientHeight - 8, o.color, { x: 0, y: 1 });
                 list.splice(i, 1);
               }
             }

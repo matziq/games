@@ -466,7 +466,7 @@ function setupMeteors(audio) {
   Object.assign(audio.context, {
     meteors: [], gems: [], particles: [], geodes: [], rocks: [], fireballs: [],
     tractorBeams: [], laserBeams: [], running: true, coarsePointer: false, score: 0,
-    playfieldTop: 0, heatBounds: null, menuBounds: null,
+    playfieldTop: 0, heatBounds: null, menuBounds: null, rocketBounds: null,
     MISSILE_EVERY: 500, rocketCount: 0, geodesCracked: 0, buzz() {},
     gun: { x: 200, y: 600 }, canvas: { clientWidth: 400, clientHeight: 700 },
     chooseGemType: () => types[selected++ % types.length],

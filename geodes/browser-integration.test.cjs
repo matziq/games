@@ -73,7 +73,7 @@ test('crystal collection continues the game loop and preserves meteor/audio beha
     html = html.replace(marker, `window.__game = {
       spawnMeteor, strike, drawGun, drawGem, rocketExplode, launchRocket, startGame, pauseGame,
       resetGame, endGame, saveProgress, loadProgress, loop: () => loop(lastTime + 33),
-      meteors, gems, geodes, rocks, fireballs, rockets, gun, shockwaves, pointPopups, updateLaserHeat, tractorBeams,
+      meteors, gems, geodes, rocks, shards, fireballs, rockets, gun, shockwaves, pointPopups, updateLaserHeat, tractorBeams,
       level, pace, gravity, awardGeode, awardPoints, refreshPlayfield, stepGem, stepFlyer,
       get destroyed() { return geodesCracked; },
       set destroyed(v) { geodesCracked = v; },
@@ -355,6 +355,38 @@ test('crystal collection continues the game loop and preserves meteor/audio beha
     await evaluate('__game.geodes.length = 0; __game.rocks.length = 0; for (let i = 0; i < 30; i++) __game.loop(99 + i * 33)');
     assert.equal(await evaluate('__game.shockwaves.length'), 0, 'shockwave ring is cleaned up');
 
+    // Both sides send even slow or shockwave-pushed geodes inward without wall jitter.
+    for (const side of [-1, 1]) {
+      for (const [speed, knock] of [[0.01, 0], [1, 30]]) {
+        await evaluate(`{ __game.resetGame(); __game.startGame();
+          const w = document.getElementById('game').clientWidth;
+          __game.geodes.push({ x: ${side} < 0 ? 20.00001 : w - 20.00001, y: 250, r: 20,
+            vx: ${side * speed}, kvx: ${side * knock}, vy: 0, age: 0, rot: 0, spin: 0, color: '#222222' });
+          __game.loop(); }`);
+        let previous = await evaluate('__game.geodes[0].x');
+        const velocity = await evaluate('__game.geodes[0].vx + (__game.geodes[0].kvx || 0)');
+        assert.ok(side * velocity < 0, 'edge contact directs geodes inward');
+        for (let i = 0; i < 8; i++) {
+          await evaluate('__game.refreshPlayfield(); __game.loop()');
+          const next = await evaluate('__game.geodes[0].x');
+          assert.ok(side * (next - previous) < 0, 'geode moves inward on every frame');
+          previous = next;
+        }
+      }
+      await evaluate(`{ __game.resetGame(); __game.startGame();
+        const w = document.getElementById('game').clientWidth;
+        __game.rocks.push({ x: ${side} < 0 ? -19 : w + 19, y: 250, r: 20, vx: ${side},
+          vy: 0, age: 0, rot: 0, spin: 0, color: '#555555', seed: 1 });
+        __game.refreshPlayfield(); __game.loop(); }`);
+      assert.equal(await evaluate('__game.rocks.length'), 1, 'partly visible rock is retained');
+      assert.ok(await evaluate(`Math.abs(__game.rocks[0].x - (${side} < 0 ? -19 : document.getElementById('game').clientWidth + 19)) < 1`),
+        'refresh does not push an exiting rock back into the playfield');
+      await evaluate(`__game.rocks[0].x = ${side} < 0 ? -20.01 : document.getElementById('game').clientWidth + 20.01;
+        __game.loop()`);
+      assert.equal(await evaluate('__game.rocks.length'), 0, 'fully offscreen rock is removed');
+      assert.equal(await evaluate('__game.shards.length'), 0, 'side exit does not create floor shards');
+    }
+
     // Points are shown where they are awarded and then cleared.
     await evaluate(`__game.resetGame(); __game.startGame(); __metrics.drawnText.length = 0;
       __game.rocks.push({ x: 120, y: 200, r: 18, vx: 0, vy: -1, climb: 40, gravity: 0, age: 1, rot: 0, spin: 0,
@@ -459,11 +491,11 @@ test('crystal collection continues the game loop and preserves meteor/audio beha
     assert.equal(await evaluate('__game.ammo'), 0);
     await evaluate('__game.awardPoints(150, 250, 1)');
     assert.equal(await evaluate('__game.ammo'), 1);
-    assert.ok(await evaluate("document.getElementById('rocketBtn').getAnimations().length") > 0,
-      'earning a missile animates its button');
+    assert.ok(await evaluate("document.getElementById('missileProg').parentElement.getAnimations().length") > 0,
+      'earning a missile animates the desktop progress indicator');
     await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await evaluate('__game.awardPoints(150, 250, 500)');
-    assert.equal(await evaluate("document.getElementById('rocketBtn').getAnimations().length"), 0,
+    assert.equal(await evaluate("document.getElementById('missileProg').parentElement.getAnimations().length"), 0,
       'reduced motion suppresses the award animation');
     await call('Emulation.setEmulatedMedia', { features: [] });
     await evaluate('__game.awardPoints(150, 250, 1500)');
@@ -534,8 +566,9 @@ test('crystal collection continues the game loop and preserves meteor/audio beha
     const assertTargetsClear = async () => {
       const overlaps = await evaluate(`(() => {
         const c = document.getElementById('game').getBoundingClientRect();
-        const regions = ['hud', 'laserHeatChip', 'tools'].map(id => document.getElementById(id))
-          .filter(el => !el.classList.contains('hidden')).map(el => el.getBoundingClientRect());
+        const regions = ['hud', 'laserHeatChip', 'tools', 'rocketBtn'].map(id => document.getElementById(id))
+          .filter(el => !el.classList.contains('hidden') && getComputedStyle(el).display !== 'none')
+          .map(el => ({ id: el.id, ...el.getBoundingClientRect().toJSON() }));
         const failures = [];
         for (const [kind, list] of Object.entries({ geodes: __game.geodes, rocks: __game.rocks,
           fireballs: __game.fireballs, gems: __game.gems, meteors: __game.meteors })) {
@@ -543,7 +576,7 @@ test('crystal collection continues the game loop and preserves meteor/audio beha
             const r = o.r + (kind === 'meteors' ? 18 : 0), x = c.left + o.x, y = c.top + o.y;
             if (x - r < c.left || x + r > c.right || y - r < c.top || y + r > c.bottom ||
                 regions.some(b => x + r > b.left && x - r < b.right && y + r > b.top && y - r < b.bottom)) {
-              failures.push({ kind, x, y, r });
+              failures.push({ kind, x, y, r, regions });
             }
           }
         }
@@ -582,8 +615,8 @@ test('crystal collection continues the game loop and preserves meteor/audio beha
         await clickElement('pauseBtn', touch);
         assert.equal(await evaluate('__game.running'), false, 'Pause still receives pointer clicks');
         await evaluate('__game.startGame(); __game.ammo = 1; __game.awardPoints(150, 250, 0)');
-        await clickElement('rocketBtn', touch);
-        assert.equal(await evaluate("document.getElementById('rocketBtn').textContent"), 'Tap target');
+        assert.equal(await evaluate("getComputedStyle(document.getElementById('rocketBtn')).display !== 'none'"), touch,
+          'missile button is available only for a coarse pointer');
         const target = await evaluate(`(() => {
           const r = document.getElementById('game').getBoundingClientRect();
           return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
@@ -595,8 +628,45 @@ test('crystal collection continues the game loop and preserves meteor/audio beha
           await call('Input.dispatchMouseEvent', { type: 'mousePressed', ...target, button: 'left', clickCount: 1 });
           await call('Input.dispatchMouseEvent', { type: 'mouseReleased', ...target, button: 'left', clickCount: 1 });
         }
-        assert.equal(await evaluate('__game.ammo'), 0, 'selected missile fires at the target');
+        assert.ok(await evaluate('__game.heat') > 0, 'ordinary tap or left-click still fires the laser');
+        if (touch) {
+          const placement = await evaluate(`(() => {
+            const r = document.getElementById('rocketBtn').getBoundingClientRect();
+            const c = document.getElementById('game').getBoundingClientRect();
+            return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height,
+              gunX: c.left + __game.gun.x, gunY: c.top + __game.gun.y };
+          })()`);
+          assert.ok(placement.left > placement.gunX && placement.left - placement.gunX <= 65 &&
+            placement.top <= placement.gunY && placement.bottom >= placement.gunY &&
+            placement.right <= width - 20 && placement.height >= 44, JSON.stringify(placement));
+          await clickElement('rocketBtn', true);
+          assert.equal(await evaluate("document.getElementById('rocketBtn').textContent"), 'Tap target');
+          await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [target] });
+          await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        } else {
+          await call('Input.dispatchMouseEvent', { type: 'mousePressed', ...target, button: 'right', clickCount: 1 });
+          await call('Input.dispatchMouseEvent', { type: 'mouseReleased', ...target, button: 'right', clickCount: 1 });
+        }
+        assert.equal(await evaluate('__game.ammo'), 0, 'missile fires at the target');
         assert.equal(await evaluate('__game.rockets.length'), 1);
+        if (touch) {
+          await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+          await evaluate('__game.awardPoints(150, 250, 500)');
+          const animationState = await evaluate(`(() => ({ coarse: matchMedia('(pointer: coarse)').matches,
+            reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, score: __game.score, ammo: __game.ammo,
+            animations: document.getElementById('rocketBtn').getAnimations().map(a => a.constructor.name) }))()`);
+          assert.ok(animationState.animations.includes('Animation'), `earning a missile animates the mobile button: ${JSON.stringify(animationState)}`);
+          await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+          await evaluate('__game.awardPoints(150, 250, 500)');
+          const remainingAnimations = await evaluate("document.getElementById('rocketBtn').getAnimations().filter(a => !(a instanceof CSSTransition)).length");
+          assert.equal(remainingAnimations, 0, 'reduced motion suppresses the mobile animation');
+          await call('Emulation.setEmulatedMedia', { features: [] });
+          await evaluate('__game.ammo = 1; __game.awardPoints(150, 250, 0)');
+          await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [target] });
+          await wait(450);
+          await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          assert.equal(await evaluate('__game.ammo'), 0, 'long-press still fires a missile');
+        }
       }
     }
     await call('Emulation.clearDeviceMetricsOverride');
