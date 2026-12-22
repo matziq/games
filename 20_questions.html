@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#10172d">
   <title>20 Questions</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2310172d'/%3E%3Ctext x='32' y='49' text-anchor='middle' font-family='sans-serif' font-weight='bold' font-size='50' fill='%23a7eaff'%3E%3F%3C/text%3E%3C/svg%3E">
   <style>
     :root { color-scheme: dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #0b1022; color: #f5f6ff; }
     * { box-sizing: border-box; }
@@ -30,20 +31,16 @@
     .count { display: flex; align-items: center; gap: 18px; }
     .number { font-size: 3.8rem; font-weight: 800; line-height: 1; color: #a7eaff; }
     .count p { margin: 0; }
+    .count-controls { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+    .count-controls button { min-width: 56px; font-size: 1.5rem; line-height: 1; }
     .buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 10px; }
     .buttons button { text-align: left; }
     .buttons button[aria-pressed="true"] { border-color: #a7eaff; background: #244b5a; }
-    .category { grid-template-columns: repeat(3, 1fr); }
+    .category { grid-template-columns: repeat(4, 1fr); margin-top: 14px; }
     .category button { text-align: center; }
-    .question-card { padding: 14px; border: 1px solid #495675; border-radius: 12px; background: #10172d; }
-    .question-card p { margin: 0 0 10px; font-weight: 650; }
-    .question-actions { display: flex; gap: 8px; }
-    .question-actions button { min-width: 64px; text-align: center; }
-    .question-actions button[aria-pressed="true"] { opacity: 1; background: #244b5a; border-color: #a7eaff; }
-    .question-status { display: block; min-height: 1.4em; margin-top: 8px; color: #c4cce1; }
     .warning { color: #ffe3a3; border: 1px solid #b78a38; padding: 12px; border-radius: 10px; background: #4a351b; }
     [hidden] { display: none !important; }
-    @media (max-width: 400px) { .category { grid-template-columns: 1fr; } }
+    @media (max-width: 500px) { .category { grid-template-columns: repeat(2, 1fr); } }
   </style>
 
 <style>
@@ -60,7 +57,7 @@
     <button id="new-game" type="button" class="primary">New Game</button>
   </div>
   <h1>20 Questions</h1>
-  <p class="intro">Think of a person, place, or thing. Ask up to 20 questions to figure it out!</p>
+  <p class="intro">Think of a person, place, thing, or animal. The category is free; ask up to 20 more questions to figure it out!</p>
   <p id="storage-warning" class="warning" role="status" hidden></p>
 
   <section class="panel" aria-labelledby="host-heading">
@@ -84,40 +81,28 @@
       <span class="number" id="remaining" aria-hidden="true">20</span>
       <div><h2 id="remaining-heading">questions left</h2><p id="count-status" aria-live="polite">Lock an answer to start.</p></div>
     </div>
+    <div class="count-controls" aria-label="Adjust questions remaining">
+      <button id="subtract" type="button" aria-label="Subtract one question">&minus;</button>
+      <button id="add" type="button" aria-label="Add one question">+</button>
+      <p class="hint">Use minus after each question. Use plus to correct the count.</p>
+    </div>
   </section>
 
   <section class="panel" aria-labelledby="category-heading">
-    <h2 id="category-heading">Person, place, or thing?</h2>
-    <p class="hint">Each tap uses one question. The most recent category is highlighted.</p>
+    <h2 id="category-heading">Person, place, thing, or animal?</h2>
+    <p class="hint">Choose a category for free. It does not use a question.</p>
     <div class="buttons category" id="categories">
       <button type="button" data-category="Person">Person</button>
       <button type="button" data-category="Place">Place</button>
       <button type="button" data-category="Thing">Thing</button>
+      <button type="button" data-category="Animal">Animal</button>
     </div>
-  </section>
-
-  <section class="panel" aria-labelledby="questions-heading">
-    <h2 id="questions-heading">Questions to ask</h2>
-    <p class="hint">After asking a question, choose Yes or No. Each question counts once.</p>
-    <div class="buttons" id="questions"></div>
   </section>
 </main>
 <script>
 (() => {
   const key = "twentyQuestions.v1";
-  const prompts = [
-    "Is it bigger than a bread box?", "Is it alive?", "Is it an animal?",
-    "Is it a real person?", "Is it a fictional character?", "Is it a place you can visit?",
-    "Can you hold it in your hand?", "Is it found indoors?", "Is it found outdoors?",
-    "Is it something you can eat?", "Is it something you can wear?", "Does it have four legs?",
-    "Can it fly?", "Does it live in water?", "Is it made by people?",
-    "Does it use electricity?", "Does it make noise?", "Is it used every day?",
-    "Is it larger than a car?", "Is it found in a house?", "Is it found in nature?",
-    "Is it older than 100 years?", "Is it famous?", "Is it in the United States?",
-    "Is it a type of vehicle?", "Is it used for entertainment?", "Can it move on its own?",
-    "Is it made of metal?", "Is it something you can buy?", "Is it associated with a sport?"
-  ];
-  const empty = () => ({ answer: "", remaining: 20, category: "", chosen: [], responses: {} });
+  const empty = () => ({ answer: "", remaining: 20, category: "" });
   let state = empty();
   const warning = document.getElementById("storage-warning");
   const sayWarning = message => { warning.textContent = message; warning.hidden = false; };
@@ -127,18 +112,10 @@
       const data = JSON.parse(saved);
       if (!data || typeof data.answer !== "string" || !data.answer.trim() ||
           !Number.isInteger(data.remaining) || data.remaining < 0 || data.remaining > 20 ||
-          !["", "Person", "Place", "Thing"].includes(data.category) ||
-          !Array.isArray(data.chosen) || data.chosen.some(q => !prompts.includes(q)) ||
-          (data.responses !== undefined && (!data.responses || typeof data.responses !== "object" ||
-            Array.isArray(data.responses) || Object.entries(data.responses).some(([q, value]) =>
-              !data.chosen.includes(q) || !["Yes", "No", "Not recorded"].includes(value))))) {
+          !["", "Person", "Place", "Thing", "Animal"].includes(data.category)) {
         throw new Error("Invalid saved game");
       }
-      data.responses = data.responses || {};
-      for (const prompt of data.chosen) {
-        if (!Object.hasOwn(data.responses, prompt)) data.responses[prompt] = "Not recorded";
-      }
-      state = data;
+      state = { answer: data.answer, remaining: data.remaining, category: data.category };
     }
   } catch (error) {
     sayWarning("The saved game could not be loaded. Progress may not persist in this browser.");
@@ -149,51 +126,21 @@
   };
   const form = document.getElementById("answer-form");
   const answer = document.getElementById("answer");
-  const questions = document.getElementById("questions");
   const categories = document.getElementById("categories");
-  const questionCards = prompts.map(prompt => {
-    const card = document.createElement("div");
-    card.className = "question-card";
-    const label = document.createElement("p");
-    label.textContent = prompt;
-    const actions = document.createElement("div");
-    actions.className = "question-actions";
-    const buttons = ["Yes", "No"].map(response => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = response;
-      button.dataset.question = prompt;
-      button.dataset.response = response;
-      button.setAttribute("aria-label", `${response}: ${prompt}`);
-      actions.append(button);
-      return button;
-    });
-    const status = document.createElement("span");
-    status.className = "question-status";
-    status.setAttribute("aria-live", "polite");
-    card.append(label, actions, status);
-    questions.append(card);
-    return { prompt, buttons, status };
-  });
+  const subtract = document.getElementById("subtract");
+  const add = document.getElementById("add");
   function render() {
     const started = Boolean(state.answer);
     document.getElementById("setup").hidden = started;
     document.getElementById("locked").hidden = !started;
     document.getElementById("remaining").textContent = state.remaining;
     document.getElementById("count-status").textContent = !started ? "Lock an answer to start." :
-      state.remaining === 0 ? "No questions left!" : `${state.remaining} questions left.`;
+      state.remaining === 0 ? "No questions left!" : `${state.remaining} ${state.remaining === 1 ? "question" : "questions"} left.`;
+    subtract.disabled = !started || state.remaining === 0;
+    add.disabled = !started || state.remaining === 20;
     for (const button of categories.querySelectorAll("button")) {
-      button.disabled = !started || state.remaining === 0;
+      button.disabled = !started;
       button.setAttribute("aria-pressed", String(button.dataset.category === state.category));
-    }
-    for (const card of questionCards) {
-      const response = state.responses[card.prompt];
-      card.status.textContent = response === "Not recorded" ? "Previously asked; answer not recorded." :
-        response ? `Answered: ${response}` : "Not answered";
-      for (const button of card.buttons) {
-        button.disabled = !started || state.remaining === 0 || Boolean(response);
-        button.setAttribute("aria-pressed", String(button.dataset.response === response));
-      }
     }
   }
   form.addEventListener("submit", event => {
@@ -209,19 +156,18 @@
   answer.addEventListener("input", () => answer.setCustomValidity(""));
   categories.addEventListener("click", event => {
     const button = event.target.closest("button[data-category]");
-    if (!button || !state.answer || state.remaining === 0) return;
+    if (!button || !state.answer) return;
     state.category = button.dataset.category;
+    save(); render();
+  });
+  subtract.addEventListener("click", () => {
+    if (!state.answer || state.remaining === 0) return;
     state.remaining--;
     save(); render();
   });
-  questions.addEventListener("click", event => {
-    const button = event.target.closest("button[data-question][data-response]");
-    if (!button || !state.answer || state.remaining === 0 ||
-        state.responses[button.dataset.question] || !prompts.includes(button.dataset.question) ||
-        !["Yes", "No"].includes(button.dataset.response)) return;
-    state.chosen.push(button.dataset.question);
-    state.responses[button.dataset.question] = button.dataset.response;
-    state.remaining--;
+  add.addEventListener("click", () => {
+    if (!state.answer || state.remaining === 20) return;
+    state.remaining++;
     save(); render();
   });
   document.getElementById("new-game").addEventListener("click", () => {
