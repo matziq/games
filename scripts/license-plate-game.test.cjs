@@ -183,7 +183,7 @@ test("confirmed reset and celebration reset persist; canceled reset preserves sa
 test("menu and return links resolve to existing entry files", () => {
   const menu = fs.readFileSync(path.join(root, "index.html"), "utf8");
   assert.match(menu, /href="\.\/license_plate_game\.html"/);
-  assert.match(html, /href="\.\/index\.html">Games menu/);
+  assert.match(html, /id="return-menu-link" href="https:\/\/memconfigmgr\.org\/games\/index\.html"[^>]*>.*Games Menu/);
   assert.ok(fs.existsSync(path.join(root, "index.html")));
 });
 
