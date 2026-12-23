@@ -13,3 +13,18 @@ h1{font-size:clamp(2.4rem,7vw,5rem);line-height:1;margin:0;letter-spacing:-.05em
 @media(max-width:280px){.controls button{flex-basis:100%}.game-heading{align-items:flex-start}.level{flex-wrap:wrap}}
 @media(max-width:350px){.overlay{padding:4px}.overlay>div{padding:5px 7px}.overlay-kicker{font-size:.55rem;letter-spacing:.04em}.overlay #overlay-message{font-size:.7rem;line-height:1.15}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+.stage{width:min(100%,max(200px,105dvh));margin-inline:auto}
+@media(max-width:650px){
+  .stage{width:min(100%,max(200px,68dvh))}
+}
+@media(max-height:760px){
+  main{padding-top:8px;padding-bottom:16px}
+  header{margin-bottom:8px}
+  header .eyebrow{display:none}
+  h1{font-size:clamp(1.5rem,6vw,2.4rem)}
+  .intro{margin-top:4px}
+  .play-card{padding:10px}
+  .meter,.status{margin-block:6px}
+}
+.road-games-embedded .back,.road-games-embedded header{display:none}
+@media(max-height:550px){.intro{display:none}}

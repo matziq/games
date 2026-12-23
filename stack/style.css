@@ -6,3 +6,19 @@ main{padding-top:16px}
 .canvas-wrap{width:min(100%,68vh,600px);aspect-ratio:600/620;margin-inline:auto}
 .canvas-wrap canvas{width:100%;height:100%;touch-action:pan-y}
 .control button{min-width:0}
+.canvas-wrap{width:min(100%,max(144px,52dvh),600px)}
+@media(max-height:840px){
+  .back{position:static;margin:4px 0 0 8px}
+  main{padding-top:6px;padding-bottom:16px}
+  header .eyebrow{display:none}
+  h1{font-size:clamp(1.5rem,5vw,2.4rem)}
+  header p,.status,.hint{margin-block:6px}
+  .panel{margin-top:8px;padding:10px}
+}
+.road-games-embedded .back,
+.road-games-embedded main:has(#game:not([hidden])) > header{display:none}
+.road-games-embedded main{padding-top:6px}
+@media(max-height:550px){
+  main:has(#game:not([hidden])) header p:last-child{display:none}
+  .canvas-wrap{width:min(100%,max(120px,39dvh),600px)}
+}

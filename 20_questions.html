@@ -40,7 +40,7 @@
     .category button { text-align: center; }
     .warning { color: #ffe3a3; border: 1px solid #b78a38; padding: 12px; border-radius: 10px; background: #4a351b; }
     [hidden] { display: none !important; }
-    @media (max-width: 500px) { .category { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 560px) { .category { grid-template-columns: repeat(2, minmax(0, 1fr)); } .category button { padding-inline: 8px; overflow-wrap: anywhere; } }
   </style>
 
 <style>

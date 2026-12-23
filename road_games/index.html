@@ -18,11 +18,27 @@
     .choice:hover{background:#34516a}.choice[aria-current="true"]{border-color:#8cebd8;background:#245154}.icon{display:grid;place-items:center;flex:0 0 38px;height:38px;border-radius:9px;background:#101e32;color:#9cebd9;font-weight:800;font-size:.8rem}
     .choice strong,.choice small{display:block}.choice small{color:#c4cce1;margin-top:3px;font-size:.76rem}.viewer-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}.viewer-head h2{margin:0}.open{display:inline-flex;align-items:center;min-height:44px;color:#b8eaff;font-weight:700}
     .empty{min-height:320px;display:grid;place-content:center;text-align:center;padding:24px;color:#c4cce1;border:1px dashed #71809f;border-radius:12px}.empty strong{font-size:1.35rem;color:#f5f6ff}.empty p{max-width:28rem;line-height:1.5}
-    iframe{display:block;width:100%;height:75vh;min-height:500px;border:1px solid #71809f;border-radius:12px;background:#10172d}.save-note{color:#c4cce1;font-size:.85rem;line-height:1.5;margin:12px 0 0}
+    iframe{display:block;width:100%;min-height:0;border:1px solid #71809f;border-radius:12px;background:#10172d}
     .switch{font:inherit;font-weight:700;color:#b8eaff;border:1px solid #71809f;border-radius:8px;background:#273a53;min-height:44px;padding:8px 12px;cursor:pointer}.nav-toggle{width:100%;margin:8px 0 12px;color:#10243a;background:#8cebd8;border-color:#8cebd8}
     a:focus-visible,button:focus-visible{outline:3px solid #75e6ff;outline-offset:3px}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}[hidden]{display:none!important}
-    @media(max-width:800px){.layout{grid-template-columns:1fr}.choices{grid-template-columns:repeat(2,minmax(0,1fr))}iframe{height:75vh;min-height:420px}}
+    @media(max-width:800px){.layout{grid-template-columns:minmax(0,1fr)}.choices{grid-template-columns:repeat(2,minmax(0,1fr))}}
     @media(max-width:370px){.choices{grid-template-columns:1fr}main{padding-left:12px;padding-right:12px}.panel{padding:12px}}
+    body.playing{height:100vh;height:100dvh;display:flex;flex-direction:column}
+    .playing > .back{align-self:flex-start;flex-shrink:0}
+    .playing main{width:100%;max-width:none;flex:1;min-height:0;display:flex;flex-direction:column;padding:8px}
+    .playing header{display:none}
+    .playing .layout{flex:1;min-height:0;align-items:stretch;gap:8px}
+    .playing nav{overflow:auto;min-height:0}
+    .playing .viewer{display:flex;flex-direction:column;min-height:0;min-width:0;padding:8px}
+    .playing .viewer-head{justify-content:flex-start;gap:4px 10px;margin-bottom:6px}
+    .playing iframe{flex:1}
+    @media(max-width:800px){
+      .playing .layout{grid-template-rows:auto minmax(0,1fr)}
+      .playing .layout.nav-hidden{grid-template-rows:minmax(0,1fr)}
+      .playing nav{max-height:25dvh}
+      .playing #switch-game{display:none}
+    }
+    @media(max-width:540px){.playing .viewer-head h2{flex-basis:100%}}
   </style>
 </head>
 <body>
@@ -52,12 +68,11 @@
         <a class="choice" data-game="maze" href="../arcade/maze.html"><span class="icon" aria-hidden="true">NL</span><span><strong>Neon Labyrinth</strong><small>Arcade maze chase</small></span></a>
       </div>
     </nav>
-    <section class="panel" aria-labelledby="playing-heading">
-      <div class="viewer-head"><h2 id="playing-heading">Ready to play?</h2><button id="toggle-nav" class="switch" type="button" aria-controls="game-navigation" aria-expanded="true" hidden>Hide game menu</button><button id="switch-game" class="switch" type="button" hidden>Choose another game &#8593;</button><a id="open-game" class="open" hidden>Open game on its own &#8599;</a></div>
+    <section class="panel viewer" aria-labelledby="playing-heading">
+      <div class="viewer-head"><h2 id="playing-heading">Ready to play?</h2><button id="toggle-nav" class="switch" type="button" aria-controls="game-navigation" aria-expanded="true" hidden>Hide game menu</button><button id="switch-game" class="switch" type="button" hidden>Choose another game &#8593;</button><a id="open-game" class="open" hidden>Open game &#8599;</a></div>
       <p id="announcement" class="sr-only" role="status" aria-live="polite"></p>
       <div id="empty" class="empty"><div><strong>Adventure starts here.</strong><p>Choose a game to play in this window. You can switch games using the list.</p></div></div>
       <iframe id="game-frame" title="Selected road game" hidden></iframe>
-      <p class="save-note">Each game keeps its own saved progress. Some games may pause when you switch or close the page.</p>
     </section>
   </div>
 </main>
@@ -71,6 +86,7 @@
   const layout = document.querySelector(".layout");
   const toggleNav = document.querySelector("#toggle-nav");
   const hideNav = document.querySelector("#hide-nav");
+  const narrow = matchMedia("(max-width:800px)");
   function setNavigationVisible(visible) {
     nav.hidden = !visible;
     layout.classList.toggle("nav-hidden", !visible);
@@ -85,6 +101,13 @@
     setNavigationVisible(false);
     toggleNav.focus();
   });
+  function hideNavigationForNarrowPlay() {
+    if (!narrow.matches || frame.hidden || nav.hidden) return;
+    const restoreFocus = nav.contains(document.activeElement);
+    setNavigationVisible(false);
+    if (restoreFocus) toggleNav.focus();
+  }
+  narrow.addEventListener("change", hideNavigationForNarrowPlay);
   function showGame() {
     const id = location.hash.slice(1);
     const choice = choices.find(item => item.dataset.game === id);
@@ -92,7 +115,9 @@
       if (item === choice) item.setAttribute("aria-current", "true");
       else item.removeAttribute("aria-current");
     }
+    document.body.classList.toggle("playing", Boolean(choice));
     if (!choice) {
+      setNavigationVisible(true);
       frame.hidden = true;
       frame.removeAttribute("src");
       open.hidden = true;
@@ -102,7 +127,8 @@
       return;
     }
     const name = choice.querySelector("strong").textContent;
-    if (frame.getAttribute("src") !== choice.getAttribute("href")) frame.setAttribute("src", choice.getAttribute("href"));
+    const changedGame = frame.getAttribute("src") !== choice.getAttribute("href");
+    if (changedGame) frame.setAttribute("src", choice.getAttribute("href"));
     frame.title = `${name} game`;
     frame.hidden = false;
     document.querySelector("#empty").hidden = true;
@@ -110,6 +136,7 @@
     open.href = choice.href;
     open.hidden = false;
     switchGame.hidden = false;
+    if (changedGame) hideNavigationForNarrowPlay();
     document.querySelector("#announcement").textContent = `${name} selected.`;
   }
   for (const choice of choices) choice.addEventListener("click", event => {
@@ -117,7 +144,6 @@
     event.preventDefault();
     if (location.hash === `#${choice.dataset.game}`) showGame();
     else location.hash = choice.dataset.game;
-    if (matchMedia("(max-width:800px)").matches) heading.scrollIntoView({block:"start"});
   });
   switchGame.addEventListener("click", () => {
     setNavigationVisible(true);
@@ -125,6 +151,7 @@
   });
   frame.addEventListener("load", () => {
     try {
+      frame.contentDocument.documentElement.classList.add("road-games-embedded");
       for (const link of frame.contentDocument.querySelectorAll('a[href="https://memconfigmgr.org/games/index.html"]')) link.target = "_top";
     } catch (error) {
       console.warn("The game menu link could not be updated in the embedded page.", error);

@@ -9,6 +9,8 @@ This repo is a small collection of single-file browser games and apps.
 
 > Tip: If your browser blocks any features when using `file://`, you can serve this folder locally (see the **Serving locally** section below).
 
+The [Road Games hub](road_games/) fits the selected game to the available browser window. Its game menu can be hidden or restored without reloading the game. Long lists and instructions scroll rather than shrinking the text.
+
 ## Included games
 
 - **50 States License Plate Game** - spot and mark all 50 states, search plates, and hide found states. Entry: `license_plate_game.html`
