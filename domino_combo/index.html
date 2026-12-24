@@ -12,66 +12,24 @@
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="icon.svg">
     <title>Domino Combo</title>
-    <script>
-        (() => {
-            const param = new URLSearchParams(window.location.search).get("scoutTheme");
-            const theme =
-                param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-            document.documentElement.setAttribute("data-theme", theme);
-        })();
-    </script>
     <style>
         :root {
-            color-scheme: light;
-            --cp-bg: #f7f4ef;
-            --cp-bg-elevated: #fcfbf8;
-            --cp-surface: #ffffff;
-            --cp-surface-soft: #f5f5f5;
-            --cp-border: #dedede;
-            --cp-border-strong: #919191;
-            --cp-text: #242424;
-            --cp-text-muted: #5c5c5c;
-            --cp-text-soft: #6f6f6f;
-            --cp-accent: #b11f4b;
-            --cp-accent-hover: #9a1a41;
-            --cp-accent-soft: rgba(177, 31, 75, 0.08);
-            --cp-accent-fg: #ffffff;
-            --cp-success: #16a34a;
-            --cp-danger: #dc2626;
-            --cp-warning: #f59e0b;
-            --cp-link: #0078d4;
-            --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.12);
-            --cp-overlay: rgba(255, 255, 255, 0.8);
-            --cp-panel: rgba(255, 255, 255, 0.86);
-            --cp-panel-strong: rgba(255, 255, 255, 0.96);
-            --cp-sheen: rgba(255, 255, 255, 0.55);
-            --cp-highlight: rgba(177, 31, 75, 0.12);
-        }
-        html[data-theme="dark"] {
             color-scheme: dark;
-            --cp-bg: #3d3b3a;
-            --cp-bg-elevated: #343231;
-            --cp-surface: #292929;
-            --cp-surface-soft: #2e2e2e;
-            --cp-border: #474747;
-            --cp-border-strong: #5f5f5f;
-            --cp-text: #dedede;
-            --cp-text-muted: #919191;
-            --cp-text-soft: #b0b0b0;
-            --cp-accent: #fd8ea1;
-            --cp-accent-hover: #fb7b91;
-            --cp-accent-soft: rgba(253, 142, 161, 0.14);
-            --cp-accent-fg: #1a1a1a;
+            --cp-bg: #000000;
+            --cp-bg-elevated: #080b10;
+            --cp-surface: #101722;
+            --cp-surface-soft: #0b111a;
+            --cp-border: #32445d;
+            --cp-border-strong: #627d9f;
+            --cp-text: #eef5ff;
+            --cp-text-muted: #a7b9cf;
+            --cp-accent: #60b8ff;
+            --cp-accent-soft: #152c46;
+            --cp-accent-fg: #061320;
             --cp-success: #4ade80;
             --cp-danger: #f87171;
-            --cp-warning: #fbbf24;
-            --cp-link: #4da6ff;
             --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
-            --cp-overlay: rgba(41, 41, 41, 0.88);
-            --cp-panel: rgba(41, 41, 41, 0.72);
-            --cp-panel-strong: rgba(41, 41, 41, 0.96);
-            --cp-sheen: rgba(255, 255, 255, 0.04);
-            --cp-highlight: rgba(253, 142, 161, 0.12);
+            --cp-overlay: rgba(0, 0, 0, 0.92);
         }
 
         /* === Reset === */
@@ -1024,7 +982,7 @@
 
         .cell.hl-invalid {
             border-color: var(--cp-danger);
-            background: var(--cp-accent-soft);
+            background: #30181d;
         }
 
         .piece-dock {
@@ -1497,9 +1455,9 @@
     </style>
 
 <style>
-  #return-menu-link { position: fixed; top: max(4px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); z-index: 2147483647; display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; border: 1px solid #71809f; border-radius: 8px; background: #10172d; color: #e8f7ff; font: 700 14px/1.2 system-ui, sans-serif; text-decoration: none; touch-action: manipulation; }
-  #return-menu-link:hover { background: #25375c; }
-  #return-menu-link:focus-visible { outline: 3px solid #75e6ff; outline-offset: 2px; }
+  #return-menu-link { position: fixed; top: max(4px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); z-index: 2147483647; display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; border: 1px solid var(--cp-border-strong); border-radius: 8px; background: var(--cp-surface); color: var(--cp-accent); font: 700 14px/1.2 system-ui, sans-serif; text-decoration: none; touch-action: manipulation; }
+  #return-menu-link:hover { background: var(--cp-accent-soft); }
+  #return-menu-link:focus-visible { outline: 3px solid var(--cp-accent); outline-offset: 2px; }
 </style>
 <style>#game { padding-top: calc(54px + env(safe-area-inset-top)); }</style>
 </head>
@@ -1559,9 +1517,9 @@
         <div id="name-entry" style="display:none;margin:10px 0;text-align:center;">
             <div style="font-size:14px;color:#FFD600;margin-bottom:8px;">Enter your name:</div>
             <input id="hs-name" type="text" maxlength="6" autocomplete="off" spellcheck="false" style="width:140px;padding:8px 12px;font-size:20px;font-weight:bold;text-align:center;
-                background:#222;color:#fff;border:2px solid #29B6F6;border-radius:8px;outline:none;
+                background:var(--cp-surface);color:var(--cp-text);border:2px solid var(--cp-border-strong);border-radius:8px;
                 text-transform:uppercase;letter-spacing:2px;font-family:inherit;" placeholder="______">
-            <div style="font-size:11px;color:#555;margin-top:4px;">Up to 6 letters</div>
+            <div style="font-size:11px;color:var(--cp-text-muted);margin-top:4px;">Up to 6 letters</div>
         </div>
         <button class="overlay-btn" id="btn-play-again">Play Again</button>
     </div>
@@ -1569,10 +1527,10 @@
     <div id="help-modal" class="overlay">
         <div class="settings-content" style="max-width:340px;">
             <h2>How To Play</h2>
-            <div style="font-size:14px;line-height:1.7;color:#ccc;">
-                <p style="margin-bottom:10px;"><b style="color:#29B6F6;">Drag</b> dominos onto the board.</p>
-                <p style="margin-bottom:10px;"><b style="color:#29B6F6;">Tap</b> a domino to rotate it.</p>
-                <p style="margin-bottom:10px;">Match <b style="color:#29B6F6;">3+</b> same tiles to merge them into the
+            <div style="font-size:14px;line-height:1.7;color:var(--cp-text);">
+                <p style="margin-bottom:10px;"><b style="color:var(--cp-accent);">Drag</b> dominos onto the board.</p>
+                <p style="margin-bottom:10px;"><b style="color:var(--cp-accent);">Tap</b> a domino to rotate it.</p>
+                <p style="margin-bottom:10px;">Match <b style="color:var(--cp-accent);">3+</b> same tiles to merge them into the
                     next value.</p>
                 <p style="margin-bottom:10px;">Chain reactions earn <b style="color:#FF6D00;">bonus points</b>!</p>
                 <p style="margin-bottom:10px;">Match <b style="color:#FF8A65;">4+</b> tiles to collapse the board in a <b style="color:#FF8A65;">random direction</b>.</p>

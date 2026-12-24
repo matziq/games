@@ -15,6 +15,9 @@ difficulty, and board size are fixed and have no selectors.
 
 ## Play
 
+The game uses a black background with blue highlights. Domino colors still
+identify tile values.
+
 - **Quick play:** run `npm run build` and open `dist/index.html` — it's a single,
   self-contained file (all CSS/JS inlined), so it works by double-clicking.
 - **Dev server:** `npm run dev` and open the printed URL (module-based, with HMR).
