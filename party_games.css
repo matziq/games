@@ -10,3 +10,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 .confetti{position:fixed;inset:0;pointer-events:none;z-index:10;overflow:hidden}.confetti span{position:absolute;top:-20px;left:var(--x);width:10px;height:16px;background:var(--color);animation:confetti-fall 2s ease-out forwards;animation-delay:var(--delay)}@keyframes confetti-fall{to{transform:translateY(105vh) rotate(540deg)}}@media(prefers-reduced-motion:reduce){.confetti span{animation:none;top:10%;transform:none}}
 .names{grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr))}
 .choices button,.scoreboard li{overflow-wrap:anywhere}
+@media(max-width:600px),(max-height:700px){
+  main{padding-inline:12px;padding-bottom:20px}
+  h1{font-size:clamp(1.5rem,6vw,2.2rem)}
+  header .eyebrow{margin:0 0 4px}
+  header p:last-child{margin:6px 0}
+  .panel{margin:10px 0;padding:12px}
+}

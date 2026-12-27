@@ -11,6 +11,9 @@ This repo is a small collection of single-file browser games and apps.
 
 The [Road Games hub](road_games/) fits the selected game to the available browser window. Its game menu can be hidden or restored without reloading the game. Long lists and instructions scroll rather than shrinking the text.
 
+For responsive layout checks, install FruitPile's existing development dependencies
+and Playwright's Chromium browser, then run `node --test scripts/responsive.test.cjs`.
+
 ## Included games
 
 - **50 States License Plate Game** - spot and mark all 50 states, search plates, and hide found states. Entry: `license_plate_game.html`
