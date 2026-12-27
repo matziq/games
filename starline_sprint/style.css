@@ -27,4 +27,5 @@ h1{font-size:clamp(2.4rem,7vw,5rem);line-height:1;margin:0;letter-spacing:-.05em
   .meter,.status{margin-block:6px}
 }
 .road-games-embedded .back,.road-games-embedded header{display:none}
+.controls.menu-controls{margin-top:24px}
 @media(max-height:550px){.intro{display:none}}

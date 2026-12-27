@@ -15,6 +15,7 @@
 .road-games-embedded .back,.road-games-embedded header{display:none}
 .road-games-embedded .overlay{padding:4px}
 .road-games-embedded .overlay p{padding:6px;max-width:100%}
+.controls.menu-controls{margin-top:24px}
 @media(max-height:550px){
   header p:last-child{display:none}
   .controls button{flex-basis:68px;min-width:0;padding-inline:4px}
