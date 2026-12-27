@@ -29,9 +29,11 @@
       <div id="overlay" class="overlay"><div><p id="overlay-kicker" class="overlay-kicker"></p><p id="overlay-message"></p></div></div>
     </div>
     <p id="status" class="status" role="status" aria-live="polite"></p>
-    <div class="controls">
-      <button id="start" class="primary" type="button">Start run</button>
+    <div class="controls" role="group" aria-label="Game controls">
       <button id="jump" class="jump" type="button">Jump <span aria-hidden="true">&#8593;</span></button>
+    </div>
+    <div class="controls menu-controls" role="group" aria-label="Game menu">
+      <button id="start" class="primary" type="button">Start run</button>
       <button id="pause" type="button">Pause</button>
       <button id="retry" type="button">Retry</button>
       <button id="next" type="button" hidden>Next course &#8594;</button>
