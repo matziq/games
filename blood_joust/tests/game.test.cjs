@@ -48,9 +48,9 @@ function game({ AudioContext, storage, width = 960, height = 640 } = {}) {
     mkEnt, physEnt, doFlap, aiUpdate, collisions, updatePlaying, startGame, loop, drawBirdPx, resize, loseLife,
     advanceChain, pauseGame, resumeGame, syncHUD, tickEggs, spawnWave, advanceWave, buildPlatforms, layoutForWave,
     applyStats, updatePtero, pteroCollide, spawnPtero, pteroMouth, lanceTip, isRushWave, drawPtero, LAYOUTS,
-    awardPoints, awardKill, tickParts, tickTeleports, hatchEgg, spawnEgg, draw, drawScorePopups,
+    awardPoints, awardKill, tickParts, tickTeleports, hatchEgg, spawnEgg, draw, drawEnt, drawScorePopups,
     tickLavaHands, escapeFlaps, bridgeActive, bridgeY, RIDER_TIERS, ENEMY_STATS, PAL,
-    consts: { G, FLAP, MAXVY, DIVE, spW, spH, EGG_W, EGG_H, LAVA_H, RUSH_HATCH, RUSH_BONUS, PTERO_SCORE, LAYOUT_EVERY },
+    consts: { G, FLAP, MAXVY, PLAYER_MAX_FALL, DIVE, spW, spH, EGG_W, EGG_H, LAVA_H, RUSH_HATCH, RUSH_BONUS, PTERO_SCORE, LAYOUT_EVERY },
     get: () => ({ player, enemies, plats, state, lives, score, fragments, teleports, frame, K, touchFlapHeld, chainCount, chainRemaining,
       wave, eggs, ptero, pteroT, layoutIdx, rushActive, rushTotal, rushHatched, invulnT, W, H,
       scorePopups, lavaHands, bridgeBurnT, flapPresses }),
@@ -672,6 +672,32 @@ function holdAltitude(t, frames = 480) {
   return flaps;
 }
 
+test('rider sprites render without overhead tier labels', () => {
+  const { t, context2d } = game();
+  const labels = [], sprites = [];
+  context2d.fillText = text => labels.push(text);
+  context2d.drawImage = (...args) => sprites.push(args);
+  for (const type of t.RIDER_TIERS) {
+    const rider = t.mkEnt(type, 300, 200);
+    t.applyStats(rider);
+    t.drawEnt(rider);
+  }
+  assert.equal(sprites.length, 5);
+  assert.deepEqual(labels, []);
+});
+
+test('normal descent covers less distance for the player than for a rider', () => {
+  const { t } = game();
+  const player = t.mkEnt('player', 400, 40);
+  const enemy = t.mkEnt('bloodKnight', 400, 40);
+  t.set({ player, plats: [] });
+  for (let f = 0; f < 40; f++) {
+    t.physEnt(player, true);
+    t.physEnt(enemy, false);
+  }
+  assert.ok(player.y - 40 <= .8 * (enemy.y - 40), 'the player falls at least 20% less far');
+});
+
 test('flight is a relaxed flap, rise, hang, and fall rhythm', () => {
   const { t } = game();
   assert.ok(holdAltitude(t) <= 9, 'holding altitude for 10 s takes at most 9 flaps (was 14)');
@@ -688,7 +714,7 @@ test('flight is a relaxed flap, rise, hang, and fall rhythm', () => {
   assert.ok(hang >= 18, 'it hangs near the apex before falling');
   assert.ok(back >= 55, 'one flap keeps the rider aloft for over a second');
   for (let f = 0; f < 120; f++) t.physEnt(q, true);
-  assert.ok(q.vy <= t.consts.MAXVY && t.consts.MAXVY <= 6, 'falls are capped at a readable speed');
+  assert.ok(q.vy <= t.consts.PLAYER_MAX_FALL, 'falls are capped at a readable speed');
 });
 
 function fallFrom(t, held, frames = 40) {
@@ -703,18 +729,18 @@ function fallFrom(t, held, frames = 40) {
 
 test('holding S dives at roughly twice the normal fall and releasing restores it', () => {
   const { t, sandbox } = game();
-  const { DIVE, MAXVY } = t.consts;
+  const { DIVE, PLAYER_MAX_FALL } = t.consts;
   assert.equal(DIVE, 2);
   const normal = fallFrom(t, false), dive = fallFrom(t, true);
-  assert.equal(normal.q.vy, MAXVY);
-  assert.equal(dive.q.vy, MAXVY * DIVE, 'dive caps at double the normal fall speed');
+  assert.equal(normal.q.vy, PLAYER_MAX_FALL);
+  assert.equal(dive.q.vy, PLAYER_MAX_FALL * DIVE, 'dive caps at double the normal fall speed');
   const ratio = dive.dist / normal.dist;
   assert.ok(ratio >= 1.8 && ratio <= 2.3, `dive covers ${ratio.toFixed(2)}x the distance in two-thirds of a second`);
 
   const q = dive.q;
   sandbox.onkeyup({ code: 'KeyS' });
   t.physEnt(q, true);
-  assert.equal(q.vy, MAXVY, 'release returns to the normal cap at once');
+  assert.equal(q.vy, PLAYER_MAX_FALL, 'release returns to the normal cap at once');
   const rest = t.mkEnt('player', 400, 40); t.set({ player: rest });
   t.doFlap(rest);
   const ref = t.mkEnt('player', 400, 40); t.doFlap(ref);
@@ -723,7 +749,7 @@ test('holding S dives at roughly twice the normal fall and releasing restores it
 
   sandbox.onkeydown({ code: 'ArrowDown', target: {}, preventDefault() {} });
   const arrow = fallFrom(t, false);
-  assert.equal(arrow.q.vy, MAXVY * DIVE, 'Down arrow also dives');
+  assert.equal(arrow.q.vy, PLAYER_MAX_FALL * DIVE, 'Down arrow also dives');
   sandbox.onkeyup({ code: 'ArrowDown' });
 });
 

@@ -477,6 +477,7 @@
       const FLAP = -5.4;
       const APEX_V = 1.2, APEX_G = .55;
       const MAXVY = 6;
+      const PLAYER_FALL_G = 0.15, PLAYER_MAX_FALL = 4.5;
       const DIVE = 2; // holding S / Down doubles the player's gravity and fall cap
       const FX_G = 0.34; // particles and loose eggs keep the original weight
       const HACC = 0.48;
@@ -1583,8 +1584,10 @@
 
         separateFromPlatforms(e);
         const diving = isP && (K.KeyS || K.ArrowDown);
-        e.vy += G * (Math.abs(e.vy) < APEX_V ? APEX_G : 1) * (diving ? DIVE : 1) * dt;
-        const maxFall = diving ? MAXVY * DIVE : MAXVY;
+        const gravity = isP && e.vy >= 0 ? PLAYER_FALL_G : G;
+        const diveScale = diving ? DIVE : 1;
+        e.vy += gravity * (Math.abs(e.vy) < APEX_V ? APEX_G : 1) * diveScale * dt;
+        const maxFall = (isP ? PLAYER_MAX_FALL : MAXVY) * diveScale;
         if (e.vy > maxFall) e.vy = maxFall;
         const oldX = e.x, nextX = e.x + e.vx * dt;
         let resolvedX = nextX;
@@ -2204,13 +2207,6 @@
         if (e.spawning) return; // hidden during teleport
         if (e === player && invulnT > 0 && invulnT % 8 < 4) return;
         X.drawImage(spr(e.type, e.flap, e.left), e.x, e.y, e.w, e.h);
-        if (e !== player && e.tier) {
-          const scale = uiScale();
-          X.save(); X.font = `bold ${12 * scale}px monospace`; X.textAlign = 'center';
-          X.fillStyle = '#000'; X.fillRect(e.x + e.w / 2 - 7 * scale, e.y - 15 * scale, 14 * scale, 14 * scale);
-          X.fillStyle = '#fff'; X.fillText(String(e.tier), e.x + e.w / 2, e.y - 4 * scale);
-          X.restore();
-        }
       }
 
       function drawParts() {
