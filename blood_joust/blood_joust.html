@@ -700,18 +700,20 @@
       let musicMuted = readSetting('bjMusicOff') === '1';
       const samples = {}, lastPlayed = {};
       const decodingSamples = new Map();
-      const MIN_GAP = { flap: .06, enemyFlap: .15, land: .09, clash: .12, lava: .1, eggPop: .05, ui: .04, mobSpawn: .25 };
+      const MIN_GAP = { flap: .06, enemyFlap: .15, land: .09, clash: .12, lava: .1, eggPop: .05, ui: .04, mobSpawn: .25,
+        headBump: .12, enemyHeadBump: .3 };
       const WAV_CUES = {
         flap: { key: 'bj_flap', gain: .32 },
         enemyFlap: { key: 'bj_flap', gain: .08 },
         land: { key: 'bj_skid', gain: .28, maxDuration: .45 },
-        clash: { key: 'bj_bump', gain: .38 },
+        headBump: { key: 'bj_bump', gain: .38 },
+        enemyHeadBump: { key: 'bj_bump', gain: .1 },
         eggPop: { key: 'bj_egg', gain: .39 },
         mobSpawn: { key: 'bj_mobspawn', gain: .24 },
         spawn: { key: 'bj_player_spawn', gain: .25, maxDuration: .95 },
         gameStart: { key: 'bj_gamestart', gain: .36 },
         waveClear: { key: 'bj_complete_wave', gain: .34 },
-        pteroScreech: { key: 'bj_ptera', gain: .36 },
+        pteroRoar: { key: 'bj_ptera', gain: .4 },
       };
       // Web Audio cannot fetch neighboring WAVs from file:// in many browsers.
       const localWavs = window.location?.protocol === 'file:' ? new Promise((resolve, reject) => {
@@ -918,6 +920,7 @@
             }
             if (play(cue.key, cue.gain, { pan, when: delay, maxDuration: cue.maxDuration })) {
               if (id === 'gameStart' || id === 'waveClear') duckMusic(.6, delay + .9);
+              if (id === 'pteroRoar') duckMusic(.5, .8);
               return;
             }
           }
@@ -932,8 +935,13 @@
             case 'land':
               tone('sine', 130, 60, .09, .22, { pan });
               break;
+            case 'headBump':
+            case 'enemyHeadBump':
+              tone('sine', 150, 70, .1, id === 'headBump' ? .2 : .05, { pan });
+              break;
             case 'clash':
-              noise(.18, .25, { type: 'highpass', f0: 3000, pan });
+              if (!play(pick(['clash0', 'clash1']), .75, { rate: vary(.05), pan }))
+                noise(.18, .25, { type: 'highpass', f0: 3000, pan });
               tone('triangle', 1760, 1650, .35, .05, { pan });
               tone('square', 2637, 2600, .12, .015, { pan });
               break;
@@ -1658,21 +1666,23 @@
         e.x = resolvedX;
         if (resolvedX !== nextX) e.vx = 0;
         const oldY = e.y, nextY = e.y + e.vy * dt;
-        let resolvedY = nextY, landed = -1;
+        let resolvedY = nextY, landed = -1, bumpedHead = false;
         for (let i = 0; i < plats.length; i++) {
           const p = plats[i];
           if (e.x >= p.x + p.w || e.x + e.w <= p.x) continue;
           if (e.vy >= 0 && oldY + e.h <= p.y && nextY + e.h >= p.y && p.y - e.h <= resolvedY) {
             resolvedY = p.y - e.h; landed = i;
           }
-          if (e.vy < 0 && oldY >= p.y + p.h && nextY < p.y + p.h)
-            resolvedY = Math.max(resolvedY, p.y + p.h);
+          if (e.vy < 0 && oldY >= p.y + p.h && nextY < p.y + p.h) {
+            resolvedY = Math.max(resolvedY, p.y + p.h); bumpedHead = true;
+          }
         }
         if (bridgeActive() && e.vy >= 0 && oldY + e.h <= bridgeY() && nextY + e.h >= bridgeY()) {
           if (bridgeY() - e.h <= resolvedY) { resolvedY = bridgeY() - e.h; landed = -2; }
         }
         e.y = resolvedY;
         if (isP && landed !== -1 && !e.ground && e.vy > 2.5) sfx('land', e.x);
+        if (bumpedHead && !e.spawning) sfx(isP ? 'headBump' : 'enemyHeadBump', e.x + e.w / 2);
         if (resolvedY !== nextY || landed !== -1) e.vy = 0;
         e.ground = landed !== -1; e.gPlat = landed;
         e.vx *= HDRAG;

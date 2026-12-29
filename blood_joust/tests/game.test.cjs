@@ -639,9 +639,9 @@ test('rapidly repeated sound effects are rate-limited', () => {
 });
 
 const WAV_EVENTS = {
-  flap: 'bj_flap', enemyFlap: 'bj_flap', land: 'bj_skid', clash: 'bj_bump',
+  flap: 'bj_flap', enemyFlap: 'bj_flap', land: 'bj_skid', headBump: 'bj_bump', enemyHeadBump: 'bj_bump',
   eggPop: 'bj_egg', mobSpawn: 'bj_mobspawn', spawn: 'bj_player_spawn',
-  gameStart: 'bj_gamestart', waveClear: 'bj_complete_wave', pteroScreech: 'bj_ptera',
+  gameStart: 'bj_gamestart', waveClear: 'bj_complete_wave', pteroRoar: 'bj_ptera',
 };
 const wavNames = [...new Set(Object.values(WAV_EVENTS))];
 const wavPath = name => path.join(__dirname, '..', 'audio', name);
@@ -658,7 +658,10 @@ function wavAudio({ missing, ...options } = {}) {
     createBufferSource() {
       const source = super.createBufferSource(), cue = {};
       source.connect = gain => { cue.gain = gain.gain.value; };
-      source.start = at => { Object.assign(cue, { name: source.buffer.name, at }); played.push(cue); };
+      source.start = at => {
+        Object.assign(cue, { name: source.buffer?.name, at });
+        if (typeof cue.name === 'string') played.push(cue);
+      };
       source.stop = at => { cue.stop = at; };
       return source;
     }
@@ -690,13 +693,47 @@ test('all WAVs preload once without unlocking audio and replace their mapped cue
   }
   assert.equal(played.length, Object.keys(WAV_EVENTS).length);
   assert.ok(played[1].gain < played[0].gain, 'enemy flap is quieter');
+  assert.ok(played[4].gain < played[3].gain, 'enemy head bump is quieter');
   for (const [name, cap] of [['bj_player_spawn', .95], ['bj_skid', .45]]) {
     const cue = played.find(cue => cue.name === name);
     assert.ok(Math.abs(cue.stop - cue.at - cap) < .001, `${name} fades before its full length`);
   }
-  const before = log.oscillators;
-  t.sfx('pteroRoar', 100);
-  assert.ok(log.oscillators > before, 'unmapped roar stays synthesized');
+  for (const event of ['clash', 'pteroScreech', 'pteroWindup']) {
+    log.ctx.currentTime += 1;
+    const voices = log.oscillators, wavs = played.length;
+    t.sfx(event, 100);
+    assert.equal(played.length, wavs, `${event} uses no supplied WAV`);
+    assert.ok(log.oscillators > voices, `${event} keeps its previous sound`);
+  }
+});
+
+test('bj_bump plays only when a rider hits a platform underside; enemy bumps are rate-limited', async () => {
+  const { t, log, played } = wavAudio();
+  t.unlockAudio(); await t.audioReady();
+  const plat = { x: 200, y: 200, w: 200, h: 22 };
+  const bumps = () => played.filter(cue => cue.name === 'bj_bump');
+  const run = (e, isP) => { t.set({ plats: [plat], state: 'playing' }); t.physEnt(e, isP); return e; };
+  let e = t.mkEnt('player', 250, plat.y + plat.h + 1); e.vy = -5;
+  run(e, true);
+  assert.equal(e.y, plat.y + plat.h, 'stopped at the underside');
+  assert.equal(bumps().length, 1);
+  log.ctx.currentTime += 1;
+  e = t.mkEnt('player', plat.x - e.w - 1, plat.y); e.vx = 5;
+  run(e, true); assert.equal(e.x, plat.x - e.w, 'side collision resolved');
+  log.ctx.currentTime += 1;
+  e = t.mkEnt('player', 250, plat.y - e.h - 2); e.vy = 5;
+  run(e, true); assert.ok(e.ground, 'landing resolved');
+  assert.equal(bumps().length, 1, 'no bump on side contact or landing');
+  log.ctx.currentTime += 1;
+  for (let i = 0; i < 2; i++) {
+    e = t.mkEnt('deathLord', 250, plat.y + plat.h + 1); e.vy = -5; run(e, false);
+  }
+  assert.equal(bumps().length, 2, 'simultaneous enemy bumps are rate-limited');
+  assert.ok(bumps()[1].gain < bumps()[0].gain, 'enemy bump is quieter');
+  log.ctx.currentTime += 1;
+  t.setSfxMuted(true);
+  e = t.mkEnt('player', 250, plat.y + plat.h + 1); e.vy = -5; run(e, true);
+  assert.equal(bumps().length, 2, 'muted bump is silent');
 });
 
 test('cold Start waits for its WAV; morph-in sounds play at reveal and respect mute and rate limits', async () => {
@@ -988,6 +1025,19 @@ function pteroAt(t, phase, left = true) {
   t.set({ ptero: p, state: 'playing', invulnT: 0 });
   return p;
 }
+
+test('bj_ptera plays only when the pterodactyl opens its mouth to roar', async () => {
+  const { t, played } = wavAudio();
+  t.unlockAudio(); await t.audioReady();
+  t.set({ player: t.mkEnt('player', 100, 100) });
+  const p = pteroAt(t, 'fly'); p.phaseT = 1;
+  t.updatePtero();
+  assert.equal(p.phase, 'windup');
+  assert.equal(played.length, 0, 'windup keeps its synthesized cue');
+  p.phaseT = 1; t.updatePtero();
+  assert.equal(p.phase, 'roar');
+  assert.deepEqual(played.map(cue => cue.name), ['bj_ptera']);
+});
 function playerWithTipInMouth(t, p, faceLeft) {
   const m = t.pteroMouth(p), e = t.mkEnt('player', 0, 0);
   e.left = faceLeft;

@@ -45,15 +45,15 @@ The nine `audio/bj_*.wav` files were supplied by the user. They replace the prev
 | WAV | Event |
 | --- | --- |
 | `bj_flap.wav` | Player and enemy flaps (quieter and rate-limited for enemies) |
-| `bj_bump.wav` | Lance clashes, bounces, and closed-jaw pterodactyl deflections |
+| `bj_bump.wav` | A rider's head hitting the underside of a platform (quieter and rate-limited for enemies) |
 | `bj_egg.wav` | Egg collection |
 | `bj_skid.wav` | Player landing on a platform |
 | `bj_mobspawn.wav` | Rider materialization, including hatchlings |
 | `bj_player_spawn.wav` | Player materialization and respawn |
 | `bj_gamestart.wav` | New game or restart |
 | `bj_complete_wave.wav` | Wave cleared |
-| `bj_ptera.wav` | Pterodactyl arrival (not its roar) |
+| `bj_ptera.wav` | Pterodactyl roar, when its mouth opens |
 
 The WAVs preload on page load and decode after the first input unlocks Web Audio. Opening the HTML directly uses `audio/bj-sfx-user.js`, an offline copy generated from the same nine WAVs; keep it in sync if replacing a WAV. The original files are unchanged. Playback fades the long player spawn to 0.95 seconds and the landing skid to 0.45 seconds. All cues still go through the existing volume, effects mute, panning, and limiter. Mapped cues use synthesis only if the supplied sample is unavailable.
 
-Kills, deaths, lava, grabs, egg hatching, the perfect-rush bonus, the pterodactyl's windup/roar and defeat, game over, menu sounds, and music retain their existing sounds. The remaining Kenney impact, armor, shell, and interface samples in `audio/bj-sfx-cc0.js` are CC0 1.0 (public domain dedication). See `audio/LICENSE-Kenney-CC0.txt`. That license applies to the Kenney samples, not the user-supplied WAVs.
+Kills, deaths, lava, grabs, egg hatching, the perfect-rush bonus, lance clashes and bounces (including closed-jaw pterodactyl deflections), the pterodactyl's arrival screech, windup and defeat, game over, menu sounds, and music retain their existing sounds. The remaining Kenney clash, impact, armor, shell, and interface samples in `audio/bj-sfx-cc0.js` are CC0 1.0 (public domain dedication). See `audio/LICENSE-Kenney-CC0.txt`. That license applies to the Kenney samples, not the user-supplied WAVs.
