@@ -691,7 +691,7 @@
 
       // ─── Audio ─────────────────────────────────────────────────────────
       // Mix: sfxBus + musicBus -> masterGain (user volume) -> limiter -> output.
-      // Recorded CC0 samples (audio/bj-sfx-cc0.js) layer over synthesis; synthesis alone is the fallback.
+      // User WAVs replace their mapped cues; unmapped cues retain the original mix.
       let ac = null, masterGain = null, sfxBus = null, musicBus = null, noiseBuf = null;
       let audioUnavailable = false;
       const storedVolume = readSetting('bjVol');
@@ -699,7 +699,45 @@
       let sfxMuted = readSetting('bjSfxOff') === '1';
       let musicMuted = readSetting('bjMusicOff') === '1';
       const samples = {}, lastPlayed = {};
-      const MIN_GAP = { flap: .06, enemyFlap: .09, land: .09, clash: .12, lava: .1, eggPop: .05, ui: .04, mobSpawn: .25 };
+      const decodingSamples = new Map();
+      const MIN_GAP = { flap: .06, enemyFlap: .15, land: .09, clash: .12, lava: .1, eggPop: .05, ui: .04, mobSpawn: .25 };
+      const WAV_CUES = {
+        flap: { key: 'bj_flap', gain: .32 },
+        enemyFlap: { key: 'bj_flap', gain: .08 },
+        land: { key: 'bj_skid', gain: .28, maxDuration: .45 },
+        clash: { key: 'bj_bump', gain: .38 },
+        eggPop: { key: 'bj_egg', gain: .39 },
+        mobSpawn: { key: 'bj_mobspawn', gain: .24 },
+        spawn: { key: 'bj_player_spawn', gain: .25, maxDuration: .95 },
+        gameStart: { key: 'bj_gamestart', gain: .36 },
+        waveClear: { key: 'bj_complete_wave', gain: .34 },
+        pteroScreech: { key: 'bj_ptera', gain: .36 },
+      };
+      // Web Audio cannot fetch neighboring WAVs from file:// in many browsers.
+      const localWavs = window.location?.protocol === 'file:' ? new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'audio/bj-sfx-user.js';
+        script.onload = () => resolve(window.BJ_USER_SFX || {});
+        script.onerror = () => reject(new Error('Unable to load the local WAV bundle'));
+        document.head.append(script);
+      }) : null;
+      function sampleBytes(uri) {
+        const bin = atob(uri.slice(uri.indexOf(',') + 1));
+        return Uint8Array.from(bin, ch => ch.charCodeAt(0)).buffer;
+      }
+      const wavBytes = new Map(Array.from(new Set(Object.values(WAV_CUES).map(cue => cue.key)), key => {
+        const url = `audio/${key}.wav`;
+        const request = localWavs
+          ? localWavs.then(source => sampleBytes(source[key]))
+          : fetch(url).then(response => {
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            return response.arrayBuffer();
+          });
+        return [key, request.catch(error => {
+          console.warn(`Unable to load ${url}:`, error);
+          return null;
+        })];
+      }));
 
       function audio() {
         if (!ac && !audioUnavailable) {
@@ -727,16 +765,17 @@
         return ac;
       }
       function loadSamples() {
-        const source = window.BJ_SFX;
-        if (!source) return;
-        for (const key of Object.keys(source)) {
-          try {
-            const uri = source[key], bin = atob(uri.slice(uri.indexOf(',') + 1)), bytes = new Uint8Array(bin.length);
-            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-            const fail = error => console.warn('Unable to decode sound sample ' + key + ':', error);
-            const pending = ac.decodeAudioData(bytes.buffer, buffer => { samples[key] = buffer; }, fail);
-            if (pending && pending.catch) pending.catch(fail);
-          } catch (error) { console.warn('Unable to load sound sample ' + key + ':', error); }
+        const sources = new Map(wavBytes);
+        for (const [key, uri] of Object.entries(window.BJ_SFX || {})) {
+          sources.set(key, Promise.resolve().then(() => sampleBytes(uri)));
+        }
+        for (const [key, request] of sources) {
+          const pending = request.then(bytes => bytes && new Promise((resolve, reject) => {
+            ac.decodeAudioData(bytes, resolve, reject)?.then(resolve, reject);
+          })).then(buffer => { if (buffer) samples[key] = buffer; }, error => {
+            console.warn('Unable to decode sound sample ' + key + ':', error);
+          }).finally(() => decodingSamples.delete(key));
+          decodingSamples.set(key, pending);
         }
       }
       function unlockAudio() {
@@ -797,12 +836,19 @@
         if (!pan || !ac.createStereoPanner) return bus;
         const p = ac.createStereoPanner(); p.pan.value = pan; p.connect(bus); return p;
       }
-      function play(key, vol, { rate = 1, pan = 0, when = 0 } = {}) {
+      function play(key, vol, { rate = 1, pan = 0, when = 0, maxDuration = Infinity } = {}) {
         const buffer = samples[key];
         if (!buffer) return false;
         const s = ac.createBufferSource(), g = ac.createGain();
+        const start = ac.currentTime + when;
         s.buffer = buffer; s.playbackRate.value = rate; g.gain.value = vol;
-        s.connect(g); g.connect(out(pan)); s.start(ac.currentTime + when);
+        s.connect(g); g.connect(out(pan)); s.start(start);
+        if (buffer.duration / rate > maxDuration) {
+          const end = start + maxDuration;
+          g.gain.setValueAtTime(vol, end - .12);
+          g.gain.linearRampToValueAtTime(0, end);
+          s.stop(end);
+        }
         return true;
       }
       function tone(type, f0, f1, dur, vol, { pan = 0, when = 0, attack = .004, filter = 0, bus } = {}) {
@@ -852,7 +898,7 @@
       }
 
       // ─── Sound effects ─────────────────────────────────────────────────
-      function sfx(id, x) {
+      function sfx(id, x, delay = 0) {
         if (sfxMuted) return;
         try {
           const a = audio(); if (!a || a.state === 'closed') return;
@@ -860,22 +906,34 @@
           if (MIN_GAP[gapKey] && gapKey in lastPlayed && now - lastPlayed[gapKey] < MIN_GAP[gapKey]) return;
           lastPlayed[gapKey] = now;
           const pan = panAt(x);
+          const cue = WAV_CUES[id];
+          if (cue) {
+            if (id === 'gameStart' && decodingSamples.has(cue.key)) {
+              // The first Start click can also be the audio-unlock gesture.
+              const startingPlayer = player;
+              decodingSamples.get(cue.key).then(() => {
+                if (state === 'waveAnnounce' && wave === 1 && player === startingPlayer) sfx(id, x);
+              });
+              return;
+            }
+            if (play(cue.key, cue.gain, { pan, when: delay, maxDuration: cue.maxDuration })) {
+              if (id === 'gameStart' || id === 'waveClear') duckMusic(.6, delay + .9);
+              return;
+            }
+          }
           switch (id) {
             case 'flap':
-              if (!play(pick(['wing0', 'wing1']), .5, { rate: vary(.1), pan }))
-                noise(.12, .22, { f0: 1800, f1: 500, pan });
+              noise(.12, .22, { f0: 1800, f1: 500, pan });
               noise(.07, .08, { f0: 380, pan });
               break;
             case 'enemyFlap':
-              if (!play(pick(['wing0', 'wing1']), .16, { rate: .78 * vary(.08), pan }))
-                noise(.1, .07, { f0: 1100, f1: 400, pan });
+              noise(.1, .07, { f0: 1100, f1: 400, pan });
               break;
             case 'land':
-              if (!play('land', .4, { rate: vary(.08), pan })) tone('sine', 130, 60, .09, .22, { pan });
+              tone('sine', 130, 60, .09, .22, { pan });
               break;
             case 'clash':
-              if (!play(pick(['clash0', 'clash1']), .75, { rate: vary(.05), pan }))
-                noise(.18, .25, { type: 'highpass', f0: 3000, pan });
+              noise(.18, .25, { type: 'highpass', f0: 3000, pan });
               tone('triangle', 1760, 1650, .35, .05, { pan });
               tone('square', 2637, 2600, .12, .015, { pan });
               break;
@@ -904,7 +962,6 @@
               noise(.5, .16, { f0: 320, f1: 120, pan, attack: .05 });
               break;
             case 'eggPop':
-              play('shell', .3, { rate: 1.35, pan });
               tone('triangle', NOTE.A5, NOTE.A5, .12, .13, { pan });
               tone('triangle', NOTE.A5 * 1.5, NOTE.A5 * 1.5, .14, .12, { pan, when: .05 });
               tone('sine', NOTE.A5 * 2, NOTE.A5 * 2, .22, .06, { pan, when: .1 });
@@ -948,13 +1005,14 @@
               tone('sawtooth', 83, 69, .45, .06, { pan, attack: .06, filter: 450 });
               tone('sine', 164, 136, .38, .04, { pan, attack: .05 });
               break;
-            case 'wave':
-              noise(.22, .25, { f0: 700, f1: 90 });
-              tone('sine', 95, 45, .3, .35);
-              brass(NOTE.D3, .05, .3, .07);
-              brass(NOTE.A3, .2, .3, .07);
-              brass(NOTE.D4, .35, .65, .08);
-              duckMusic(.6, .9);
+            case 'gameStart':
+            case 'waveClear':
+              noise(.22, .25, { f0: 700, f1: 90, when: delay });
+              tone('sine', 95, 45, .3, .35, { when: delay });
+              brass(NOTE.D3, delay + .05, .3, .07);
+              brass(NOTE.A3, delay + .2, .3, .07);
+              brass(NOTE.D4, delay + .35, .65, .08);
+              duckMusic(.6, delay + .9);
               break;
             case 'gameOver':
               brass(NOTE.D4, .55, .55, .07);
@@ -1205,9 +1263,8 @@
         player.ground = true;
         player.gPlat = plats.length - 1;
         invulnT = INVULN_T;
-        // Start teleport effect and materialize sound for player
+        // The spawn cue plays when the materialization effect finishes.
         addTeleport(ppx, ppy, spW, spH, null);
-        sfx('spawn', ppx + spW / 2);
       }
 
       const RIDER_TIERS = ['bloodKnight', 'stormRider', 'shadowRider', 'emberLord', 'deathLord'];
@@ -1299,7 +1356,7 @@
             if (t.ent) {
               t.ent.spawning = false;
               if (t.ent.alive) sfx('mobSpawn', t.ent.x + t.ent.w / 2);
-            }
+            } else sfx('spawn', t.x + t.w / 2);
             teleports.splice(i, 1);
           }
         }
@@ -2564,7 +2621,7 @@
         if (wave === 5) { bridgeBurnT = 130; sfx('lava'); }
         // New layout: rebuild and re-materialize the player on the new base.
         if (applyLayoutForWave() && player && player.alive) mkPlayer();
-        spawnWave(); sfx('wave');
+        spawnWave(); sfx('waveClear', undefined, rushBonus ? .45 : 0);
       }
 
       function startGame() {
@@ -2573,7 +2630,7 @@
         stains = []; bloods = []; gores = []; bones = []; fragments = []; teleports = []; eggs = []; lavaHands = [];
         ptero = null; rushBonus = 0; bridgeBurnT = 0; scorePopups = [];
         applyLayoutForWave();
-        mkPlayer(); spawnWave(); waveT = 130; sfx('wave');
+        mkPlayer(); spawnWave(); waveT = 130; sfx('gameStart');
       }
 
       function updatePlaying() {

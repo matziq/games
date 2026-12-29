@@ -40,8 +40,20 @@ The game starts with three lives. The personal best is saved in browser storage;
 
 ## Sound
 
-Each rider materialization plays a short (0.45-second) detuned electronic drone through the effects bus and limiter. It respects effects mute and volume, is rate-limited to one cue per 0.25 seconds, and never starts a persistent loop. No new external audio is needed.
+The nine `audio/bj_*.wav` files were supplied by the user. They replace the previous samples and synth layers for these events:
 
-Effects combine recorded samples with Web Audio synthesis: wing flaps, lance clashes, unseating impacts, armor falls, egg cracks, and menu clicks use samples, while fanfares, lava, pickups, and the quiet in-game music bed (a filtered pad, a war-drum heartbeat that quickens each wave, and sparse bell tones) are synthesized. Sounds are panned to their on-screen position, rate-limited, mixed through effects and music buses into a limiter, and paused when the tab is hidden. If `audio/bj-sfx-cc0.js` is unavailable, every effect falls back to synthesis.
+| WAV | Event |
+| --- | --- |
+| `bj_flap.wav` | Player and enemy flaps (quieter and rate-limited for enemies) |
+| `bj_bump.wav` | Lance clashes, bounces, and closed-jaw pterodactyl deflections |
+| `bj_egg.wav` | Egg collection |
+| `bj_skid.wav` | Player landing on a platform |
+| `bj_mobspawn.wav` | Rider materialization, including hatchlings |
+| `bj_player_spawn.wav` | Player materialization and respawn |
+| `bj_gamestart.wav` | New game or restart |
+| `bj_complete_wave.wav` | Wave cleared |
+| `bj_ptera.wav` | Pterodactyl arrival (not its roar) |
 
-Sample credits: Kenney (www.kenney.nl), "Impact Sounds", "RPG Audio", and "Interface Sounds", released under Creative Commons CC0 1.0 (public domain dedication). See `audio/LICENSE-Kenney-CC0.txt`; crediting is appreciated but not required.
+The WAVs preload on page load and decode after the first input unlocks Web Audio. Opening the HTML directly uses `audio/bj-sfx-user.js`, an offline copy generated from the same nine WAVs; keep it in sync if replacing a WAV. The original files are unchanged. Playback fades the long player spawn to 0.95 seconds and the landing skid to 0.45 seconds. All cues still go through the existing volume, effects mute, panning, and limiter. Mapped cues use synthesis only if the supplied sample is unavailable.
+
+Kills, deaths, lava, grabs, egg hatching, the perfect-rush bonus, the pterodactyl's windup/roar and defeat, game over, menu sounds, and music retain their existing sounds. The remaining Kenney impact, armor, shell, and interface samples in `audio/bj-sfx-cc0.js` are CC0 1.0 (public domain dedication). See `audio/LICENSE-Kenney-CC0.txt`. That license applies to the Kenney samples, not the user-supplied WAVs.

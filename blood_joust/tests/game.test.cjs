@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-function game({ AudioContext, storage, width = 960, height = 640 } = {}) {
+function game({ AudioContext, storage, fetch = async () => ({ ok: true, arrayBuffer: async () => null }),
+  width = 960, height = 640 } = {}) {
   const calls = [];
   const context2d = new Proxy({}, {
     get(target, key) {
@@ -34,7 +35,7 @@ function game({ AudioContext, storage, width = 960, height = 640 } = {}) {
   const math = Object.create(Math);
   math.random = () => .5;
   const sandbox = {
-    document, innerWidth: width, innerHeight: height, console: { warn() {} },
+    document, fetch, innerWidth: width, innerHeight: height, console: { warn() {} },
     localStorage: storage || { getItem: () => null, setItem() {} },
     matchMedia: () => ({ matches: false }), addEventListener() {},
     requestAnimationFrame() {}, HTMLButtonElement: class {}, HTMLInputElement: class {},
@@ -70,7 +71,8 @@ function game({ AudioContext, storage, width = 960, height = 640 } = {}) {
       if ('layoutIdx' in v) { layoutIdx = v.layoutIdx; buildPlatforms(); }
     },
     setUpdate: fn => { update = fn; },
-    sfx, setSfxMuted, setMusicMuted, audioState: () => ({ music, sfxMuted, musicMuted })
+    sfx, unlockAudio, setSfxMuted, setMusicMuted, audioReady: () => Promise.all(decodingSamples.values()),
+    audioState: () => ({ music, sfxMuted, musicMuted })
   };`;
   vm.runInNewContext(script.replace('    })();', hook + '\n    })();'), sandbox);
   return { t: sandbox.__test, sandbox, calls, context2d, element };
@@ -164,29 +166,6 @@ test('higher tiers actually chase more frequently, accelerate harder and recover
     for (let i = 0; i < 5; i++) { e.flapCD = 0; e.restT = 0; t.doFlap(e); }
     assert.ok(e.restT > 0 && e.restT < lastRest); lastRest = e.restT;
   }
-});
-
-test('mob materialization has one bounded electronic cue, rate-limited and muted', () => {
-  const tones = [];
-  const { FakeAudioContext } = fakeAudio();
-  class AudioContext extends FakeAudioContext {
-    createOscillator() {
-      const n = super.createOscillator();
-      n.start = at => tones.push({ start: at });
-      n.stop = at => { tones.at(-1).stop = at; };
-      return n;
-    }
-  }
-  const { t } = game({ AudioContext });
-  const e = t.mkEnt('bloodKnight', 100, 100); e.spawning = true;
-  t.set({ wave: 2 }); t.spawnWave();
-  tones.length = 0;
-  for (let i = 0; i < 45; i++) t.tickTeleports();
-  assert.ok(tones.length > 0);
-  assert.ok(tones.every(x => x.stop - x.start <= .5), 'no persistent drone');
-  const before = tones.length;
-  t.sfx('mobSpawn', 100); assert.equal(tones.length, before, 'same-time sound limited');
-  t.setSfxMuted(true); t.sfx('mobSpawn', 100); assert.equal(tones.length, before);
 });
 
 test('bridge protects both sides through wave 4, burns for 5 and resets across arenas', () => {
@@ -657,6 +636,104 @@ test('rapidly repeated sound effects are rate-limited', () => {
   log.ctx.currentTime = .2;
   t.sfx('flap', 100);
   assert.ok(log.oscillators + log.sources > first, 'later flap plays');
+});
+
+const WAV_EVENTS = {
+  flap: 'bj_flap', enemyFlap: 'bj_flap', land: 'bj_skid', clash: 'bj_bump',
+  eggPop: 'bj_egg', mobSpawn: 'bj_mobspawn', spawn: 'bj_player_spawn',
+  gameStart: 'bj_gamestart', waveClear: 'bj_complete_wave', pteroScreech: 'bj_ptera',
+};
+const wavNames = [...new Set(Object.values(WAV_EVENTS))];
+const wavPath = name => path.join(__dirname, '..', 'audio', name);
+
+function wavAudio({ missing, ...options } = {}) {
+  const { FakeAudioContext, log } = fakeAudio();
+  const requests = [], decoded = [], played = [];
+  class AudioContext extends FakeAudioContext {
+    decodeAudioData(name, resolve) {
+      decoded.push(name);
+      const buffer = { name, duration: name === 'bj_player_spawn' ? 5.5 : name === 'bj_skid' ? 1.1 : .35 };
+      return Promise.resolve(buffer).then(resolve);
+    }
+    createBufferSource() {
+      const source = super.createBufferSource(), cue = {};
+      source.connect = gain => { cue.gain = gain.gain.value; };
+      source.start = at => { Object.assign(cue, { name: source.buffer.name, at }); played.push(cue); };
+      source.stop = at => { cue.stop = at; };
+      return source;
+    }
+  }
+  const g = game({
+    AudioContext, ...options,
+    fetch: async url => {
+      requests.push(url);
+      const name = path.basename(url, '.wav');
+      return { ok: name !== missing, status: 404, arrayBuffer: async () => name };
+    }
+  });
+  return { ...g, log, requests, decoded, played };
+}
+
+test('all WAVs preload once without unlocking audio and replace their mapped cues without layering', async () => {
+  const { t, log, requests, decoded, played } = wavAudio();
+  assert.deepEqual(requests.slice().sort(), wavNames.map(name => `audio/${name}.wav`).sort());
+  assert.equal(log.ctx, null, 'no AudioContext until the first input');
+  t.unlockAudio(); t.unlockAudio();
+  await t.audioReady();
+  assert.deepEqual(decoded.slice().sort(), wavNames.slice().sort());
+  for (const [event, name] of Object.entries(WAV_EVENTS)) {
+    log.ctx.currentTime += 1;
+    const voices = log.oscillators;
+    t.sfx(event, 100);
+    assert.equal(played.at(-1).name, name, event);
+    assert.equal(log.oscillators, voices, 'mapped WAV must not layer synths');
+  }
+  assert.equal(played.length, Object.keys(WAV_EVENTS).length);
+  assert.ok(played[1].gain < played[0].gain, 'enemy flap is quieter');
+  for (const [name, cap] of [['bj_player_spawn', .95], ['bj_skid', .45]]) {
+    const cue = played.find(cue => cue.name === name);
+    assert.ok(Math.abs(cue.stop - cue.at - cap) < .001, `${name} fades before its full length`);
+  }
+  const before = log.oscillators;
+  t.sfx('pteroRoar', 100);
+  assert.ok(log.oscillators > before, 'unmapped roar stays synthesized');
+});
+
+test('cold Start waits for its WAV; morph-in sounds play at reveal and respect mute and rate limits', async () => {
+  const { t, log, played, element } = wavAudio({ storage: { getItem: key => key === 'bjMusicOff' ? '1' : null, setItem() {} } });
+  element('start').events.click();
+  assert.equal(played.length, 0, 'cold Start does not play a premature fallback');
+  await t.audioReady();
+  assert.deepEqual(played.map(cue => cue.name), ['bj_gamestart']);
+  for (let i = 0; i < 44; i++) t.tickTeleports();
+  assert.equal(played.length, 1, 'spawns do not sound before reveal');
+  t.tickTeleports();
+  assert.deepEqual(played.map(cue => cue.name), ['bj_gamestart', 'bj_mobspawn', 'bj_player_spawn']);
+  t.sfx('mobSpawn', 100); assert.equal(played.length, 3, 'immediate duplicate suppressed');
+  log.ctx.currentTime += .3;
+  t.setSfxMuted(true); t.sfx('mobSpawn', 100); assert.equal(played.length, 3);
+  t.setSfxMuted(false);
+  t.advanceWave();
+  assert.equal(played.at(-1).name, 'bj_complete_wave', 'subsequent waves use the clear cue, not Start');
+});
+
+test('unavailable WAV falls back to synthesis without breaking the game', async () => {
+  const { t, log, played } = wavAudio({ missing: 'bj_egg' });
+  t.unlockAudio();
+  await t.audioReady();
+  t.sfx('eggPop', 100);
+  assert.equal(played.length, 0);
+  assert.ok(log.oscillators > 0);
+});
+
+test('the offline bundle contains exactly the original nine WAVs', () => {
+  const sandbox = { window: {} };
+  vm.runInNewContext(fs.readFileSync(wavPath('bj-sfx-user.js'), 'utf8'), sandbox);
+  const source = sandbox.window.BJ_USER_SFX;
+  assert.deepEqual(Object.keys(source).sort(), wavNames.slice().sort());
+  for (const [key, uri] of Object.entries(source)) {
+    assert.deepEqual(Buffer.from(uri.split(',')[1], 'base64'), fs.readFileSync(wavPath(`${key}.wav`)), key);
+  }
 });
 
 // ─── Gameplay update: flight, egg rush, smart riders, layouts, side lava, pterodactyl ───
