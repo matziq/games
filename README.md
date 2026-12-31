@@ -22,6 +22,7 @@ The [Road Games hub](road_games/) fits the selected game to the available browse
 - **Geodes** – geode-themed game. Entry: `geodes/geodes.html`
 - **Real or AI** – pick which photo is real vs AI-generated. Entry: `real_or_ai/real_or_ai.html`
 - **GTA VI Countdown** – release countdown and the latest official GTA VI news. Entry: `gtavi_countdown/index.html`
+- **ATC Theatre** – walk-in 3D movie theater that plays your own movies, with a LAN server so everyone on your home network can watch together in sync. Entry: `brooks_theater/index.html` (see `brooks_theater/README.md`)
 - **Token Hearth** – AI token fireplace with a fluid-simulated fire, hosted on the main site. Entry: <https://memconfigmgr.org/token-hearth/>
 
 ## Included apps

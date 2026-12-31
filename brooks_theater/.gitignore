@@ -1,0 +1,11 @@
+# The saved chat this game was rebuilt from stays on this computer.
+Brooks Theater.html
+Brooks Theater_files/
+
+# Movies stay on this computer. Only the folder's README is kept.
+movies/*
+!movies/README.txt
+
+# Unfinished uploads and local tooling
+*.part
+node_modules/
