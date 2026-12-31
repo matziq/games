@@ -148,9 +148,11 @@ function wsConnect({ origin = `http://127.0.0.1:${port}`, host = `127.0.0.1:${po
     const sock = net.connect(port, '127.0.0.1');
     let buf = Buffer.alloc(0), open = false;
     const inbox = [], waiters = [];
+    let markGone;
     const client = {
       inbox,
       closed: false,
+      gone: new Promise((res) => { markGone = res; }),
       send(obj) {
         const p = Buffer.from(JSON.stringify(obj));
         const mask = crypto.randomBytes(4);
@@ -170,14 +172,16 @@ function wsConnect({ origin = `http://127.0.0.1:${port}`, host = `127.0.0.1:${po
           waiters.push(w);
         });
       },
-      close() { sock.destroy(); }
+      close() { sock.destroy(); },
+      // Half-close like a crashed browser: send FIN without a WebSocket close frame.
+      end() { sock.end(); }
     };
     sock.on('connect', () => {
       const key = crypto.randomBytes(16).toString('base64');
       sock.write(`GET /ws HTTP/1.1\r\nHost: ${host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n${origin ? `Origin: ${origin}\r\n` : ''}\r\n`);
     });
     sock.on('error', reject);
-    sock.on('close', () => { client.closed = true; if (!open) resolve({ status: 0 }); });
+    sock.on('close', () => { client.closed = true; markGone(); if (!open) resolve({ status: 0 }); });
     sock.on('data', (d) => {
       buf = Buffer.concat([buf, d]);
       if (!open) {
@@ -218,6 +222,16 @@ test('WebSocket upgrade requires a matching Origin', async () => {
   assert.equal((await wsConnect({ origin: 'http://evil.example.com' })).status, 403);
   assert.equal((await wsConnect({ origin: '' })).status, 403);
   assert.equal((await wsConnect({ host: 'evil.example.com', origin: 'http://evil.example.com' })).status, 403);
+});
+
+test('a client that leaves without a close frame is removed and its socket fully closed', async () => {
+  const a = await join('Stayer');
+  const q = await join('Quitter');
+  q.end();
+  assert.equal((await a.next('leave')).id, q.welcome.id);
+  let timer;
+  const stuck = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('server left the half-closed socket open')), 2000); });
+  try { await Promise.race([q.gone, stuck]); } finally { clearTimeout(timer); q.close(); a.close(); }
 });
 
 test('players share one room: joins, poses, seats, doors, chat and the show', async () => {

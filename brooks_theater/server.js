@@ -141,7 +141,11 @@ class WsConn {
     socket.on('data', (d) => this.feed(d));
     socket.on('close', () => this._done());
     socket.on('error', () => this._done());
-    socket.on('end', () => this._done());
+    socket.on('end', () => {
+      this._done();
+      // HTTP server sockets allow half-open connections, so close our side once the client has.
+      if (!socket.writableEnded) socket.end();
+    });
   }
 
   feed(d) {
