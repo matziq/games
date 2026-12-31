@@ -12,7 +12,9 @@ export class Net {
   }
 
   async detect() {
-    if (!/^https?:$/.test(location.protocol)) return null;
+    // The LAN server serves this page only at / and /index.html. Anywhere else (a file, or a
+    // static web host such as the games hub) there's no server to find, so skip the request.
+    if (!/^https?:$/.test(location.protocol) || !/^\/(index\.html)?$/.test(location.pathname)) return null;
     try {
       const ctl = new AbortController();
       const t = setTimeout(() => ctl.abort(), 2500);
